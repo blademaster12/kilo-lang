@@ -1,0 +1,6 @@
+fn nada() {
+    print("x")
+}
+fn main() {
+    let x = [nada()]
+}

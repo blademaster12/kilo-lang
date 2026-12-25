@@ -1,0 +1,9 @@
+use io
+fn main(ctx: Ctx) {
+    let r = write_line(ctx, "a")
+    var n = 0
+    while n < 2 and (fn(i: Int) -> Bool { match r { Ok(k) => { return true } Err(e) => { return false } } })(n) {
+        n = n + 1
+    }
+    match write_line(ctx, text(n)) { Ok(q) => { } Err(e) => { } }
+}

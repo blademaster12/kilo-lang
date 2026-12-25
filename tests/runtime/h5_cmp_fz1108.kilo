@@ -1,0 +1,46 @@
+fn main() {
+    var v0 = "\t"
+    var v1 = " 𝄞)z\t€"
+    var v2 = ""
+    var v3 = "€"
+    var v4 = "€é\"\\(\n("
+    var v5 = "\n)\\"
+    v1 = v4[7..7]
+    v0 = v4 + v3
+    print(len(v2))
+    v0 = v0[0..3]
+    v5 = v5[2..3]
+    print(len(v5))
+    v1 = v2[0..0]
+    v1 = v0[0..0]
+    print(v2 < v5)
+    v4 = v1[0..0]
+    print(v1)
+    v4 = v1 + v0
+    v1 = v4[3..3]
+    v5 = v3[0..0]
+    v2 = v3 + v5
+    var w22 = v3
+    while len(w22) > 0 {
+        w22 = w22[len(w22) - len(w22)..len(w22)]
+        v1 = v1 + "|"
+        w22 = ""
+    }
+    v4 = "0z€\"z\(v3 + "\(len(v4))")\""
+    v1 = v5[0..0]
+    print(v5 == v5)
+    v5 = v3[0..3]
+    v2 = v4[10..12]
+    v0 = v5[0..3]
+    v4 = v2 + v2
+    v1 = v0[0..0]
+    v4 = v2[1..1]
+    v0 = v3[0..3]
+    v1 = v5[3..3]
+    print(v0)
+    print(v1)
+    print(v2)
+    print(v3)
+    print(v4)
+    print(v5)
+}

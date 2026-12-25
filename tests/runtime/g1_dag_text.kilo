@@ -1,0 +1,25 @@
+struct S0 { x: Text }
+struct S1 { a: S0, b: S0 }
+struct S2 { a: S1, b: S1 }
+struct S3 { a: S2, b: S2 }
+struct S4 { a: S3, b: S3 }
+struct S5 { a: S4, b: S4 }
+struct S6 { a: S5, b: S5 }
+struct S7 { a: S6, b: S6 }
+struct S8 { a: S7, b: S7 }
+struct S9 { a: S8, b: S8 }
+struct S10 { a: S9, b: S9 }
+fn doble1(s: S0) -> S1 { return S1 { a: s, b: s } }
+fn main() {
+    let s1 = doble1(S0 { x: "a" + "b" })
+    let s2 = S2 { a: s1, b: s1 }
+    let s3 = S3 { a: s2, b: s2 }
+    let s4 = S4 { a: s3, b: s3 }
+    let s5 = S5 { a: s4, b: s4 }
+    let s6 = S6 { a: s5, b: s5 }
+    let s7 = S7 { a: s6, b: s6 }
+    let s8 = S8 { a: s7, b: s7 }
+    let s9 = S9 { a: s8, b: s8 }
+    let xs = [S10 { a: s9, b: s9 }]
+    print(xs[0].a.b.a.b.a.b.a.b.a.b.x, s1.b.x, len(split(text(xs), "ab")) - 1)
+}

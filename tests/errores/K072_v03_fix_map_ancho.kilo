@@ -1,0 +1,5 @@
+fn g[T](x: T, n: Int) -> Int {
+    let m: Map[Int, T] = {1: x}
+    return g(fn(a: Map[Int, T], b: Map[Text, T]) -> Map[Int, T] { return m }, n)
+}
+fn main() { print(g(1, 2)) }

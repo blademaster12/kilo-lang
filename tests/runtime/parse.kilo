@@ -1,0 +1,5 @@
+fn main() {
+    print(parse_int("-9223372036854775808"), parse_int("9223372036854775808"), parse_int("12a"), parse_int("-"), parse_int(""))
+    print(parse_dec("-0.000000000001"), parse_dec("1.0000000000001"), parse_dec(".5"), parse_dec("5."), parse_dec("1e5"))
+    print(text(1) + text(2.50) + text(true), len("añ"), "comillas \"x\"", [Some("a\nb")])
+}

@@ -1,0 +1,20 @@
+fn invierte(s: Text) -> Text {
+    var out = ""
+    var i = 0
+    while i < len(s) {
+        var k = 1
+        match char_len(s, i) {
+            Some(q) => { k = q }
+            None => { k = 1 }
+        }
+        out = s[i..i + k] + out
+        i = i + k
+    }
+    return out
+}
+fn main() {
+    var linea = ""
+    print(invierte(linea))
+    linea = "hola"
+    print(linea[0..2])
+}

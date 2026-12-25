@@ -1,0 +1,10 @@
+use io
+fn run(ctx: Ctx) -> Result[Int] {
+    var r = write_line(ctx, "a")
+    let n = r?
+    r = write_line(ctx, "b")
+    return r
+}
+fn main(ctx: Ctx) {
+    match run(ctx) { Ok(n) => { } Err(e) => { } }
+}

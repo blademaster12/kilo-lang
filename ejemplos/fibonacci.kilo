@@ -1,0 +1,20 @@
+pure fn fib(n: Int) -> Int {
+    if n == 0 {
+        return 0
+    }
+    var a = 0
+    var b = 1
+    for i in 1..n {
+        let siguiente = a + b
+        a = b
+        b = siguiente
+    }
+    return b
+}
+
+fn main() {
+    for n in 0..11 {
+        print("fib", n, "=", fib(n))
+    }
+    print("fib 92 =", fib(92))
+}

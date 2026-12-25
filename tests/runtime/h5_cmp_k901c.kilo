@@ -1,0 +1,6 @@
+fn main() {
+    let s = "abc"
+    let e = s[3..3]
+    let d = ""
+    print(d < e)
+}

@@ -1,0 +1,6 @@
+pure fn leer() -> Maybe[Text] {
+    return read_line()
+}
+fn main() {
+    print(leer())
+}

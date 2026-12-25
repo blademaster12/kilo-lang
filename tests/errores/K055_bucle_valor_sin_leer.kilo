@@ -1,0 +1,9 @@
+use io
+fn main(ctx: Ctx) {
+    var r: Result[Int] = Ok(0)
+    var i = 0
+    while i < 3 {
+        r = write_line(ctx, "x")
+        i = i + 1
+    }
+}

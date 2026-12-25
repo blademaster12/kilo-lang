@@ -1,0 +1,7 @@
+test fn t() {
+    let f = fn(x: Int) -> Int {
+        assert(x > 0)
+        return x
+    }
+    let y = f(1)
+}

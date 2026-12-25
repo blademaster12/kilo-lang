@@ -1,0 +1,8 @@
+fn resto(s: Text, i: Int) -> Text {
+    return s[i..len(s)]
+}
+fn main() {
+    let a = ""
+    print(a[0..0])
+    print(resto(a, 0))
+}

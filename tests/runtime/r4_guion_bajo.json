@@ -1,0 +1,1 @@
+{"code": 0, "stdout": "maybe [1, 2]\nenum 7 [1, 2]\nenum 2 [1, 2]\nlista [1, 2]\nlista [1, 2]\nlista [1, 2]\nrango [1, 2]\n[1, 2, 1] [1, 2] [1, 2]\ntexto hola\nstruct S{a: [1, 2], n: 7}\ncampo [1, 2]\nbucle [1, 2, 0] 3\nbucle [1, 2, 1] 3\nbucle [1, 2, 2] 3\nasignada [1, 2, 6]\nlambda [3]\n", "stderr": ""}

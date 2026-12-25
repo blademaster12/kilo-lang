@@ -1,0 +1,7 @@
+fn d[T](x: T) -> fn(T, T) -> T {
+    return fn(a: T, b: T) -> T { return x }
+}
+fn main() {
+    let f = d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(d(1))))))))))))))))))))))))))))))))))))))))
+    print(f)
+}

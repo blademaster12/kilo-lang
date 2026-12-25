@@ -1,0 +1,4 @@
+fn main() {
+    let contador = 1
+    print(contado)
+}

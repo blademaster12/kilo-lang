@@ -1,0 +1,87 @@
+// H4: operador ? para propagar None / Err, también dentro de bucles, lambdas y and/or.
+struct Linea {
+    nombre: Text
+    cantidad: Int
+    precio: Dec
+}
+fn campo(partes: List[Text], i: Int, nombre: Text) -> Result[Text] {
+    match get(partes, i) {
+        Some(p) => {
+            return Ok(p)
+        }
+        None => {
+            return Err("falta el campo " + nombre)
+        }
+    }
+}
+fn entero(t: Text) -> Result[Int] {
+    match parse_int(t) {
+        Some(v) => {
+            return Ok(v)
+        }
+        None => {
+            return Err("no es un entero: '" + t + "'")
+        }
+    }
+}
+fn decimal(t: Text) -> Result[Dec] {
+    match parse_dec(t) {
+        Some(v) => {
+            return Ok(v)
+        }
+        None => {
+            return Err("no es un decimal: '" + t + "'")
+        }
+    }
+}
+fn linea(partes: List[Text]) -> Result[Linea] {
+    let n = campo(partes, 0, "nombre")?
+    let c = entero(campo(partes, 1, "cantidad")?)?
+    let p = decimal(campo(partes, 2, "precio")?)?
+    return Ok(Linea{nombre: n, cantidad: c, precio: p})
+}
+fn total(filas: List[List[Text]]) -> Result[Dec] {
+    var t = 0.0
+    for f in filas {
+        let l = linea(f)?
+        t = t + dec(l.cantidad) * l.precio
+    }
+    return Ok(t)
+}
+fn primero_grande(xs: List[Int], limite: Int) -> Maybe[Int] {
+    for i in 0..len(xs) {
+        let x = get(xs, i)?
+        if x > limite {
+            return Some(x)
+        }
+    }
+    return None
+}
+fn ambos(a: Maybe[Int], b: Maybe[Int]) -> Maybe[Bool] {
+    return Some(a? > 0 and b? > 0)
+}
+fn main() {
+    print(total([["pan", "2", "1.5"], ["leche", "1", "0.99"]]))
+    print(total([["pan", "2", "1.5"], ["leche", "x", "0.99"]]))
+    print(total([["pan", "2"]]))
+    print(total([]))
+    print(primero_grande([1, 5, 10], 4), primero_grande([1, 2], 4))
+    let dentro = fn(t: Text) -> Maybe[Int] {
+        let v = parse_int(t)?
+        return Some(v * 2)
+    }
+    print(dentro("21"), dentro("x"))
+    print(ambos(Some(1), Some(2)), ambos(Some(1), None), ambos(None, Some(1)), ambos(Some(-1), None))
+    var errores = 0
+    for i in 0..20000 {
+        match linea([text(i), "z" + text(i), "1.0"]) {
+            Ok(l) => {
+                print(l)
+            }
+            Err(e) => {
+                errores = errores + 1
+            }
+        }
+    }
+    print("errores:", errores)
+}

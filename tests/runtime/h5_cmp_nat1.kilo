@@ -1,0 +1,16 @@
+// la palabra "mayor" de una línea separada por espacios
+fn main() {
+    let s = "pera manzana kiwi"
+    var best = ""
+    var start = 0
+    for i in 0..len(s) + 1 {
+        if i == len(s) or s[i..i + 1] == " " {
+            let w = s[start..i]
+            if w > best {
+                best = w
+            }
+            start = i + 1
+        }
+    }
+    print(best)
+}

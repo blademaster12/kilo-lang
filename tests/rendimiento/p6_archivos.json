@@ -1,0 +1,1 @@
+{"code": 0, "stdout": "suma 85985412\n", "max_secs": 1.0, "args": ["--allow", "write", "--allow", "read:{TMP}", "--allow", "write:{TMP}"]}

@@ -1,0 +1,18 @@
+use io
+fn f(r: Result[Int]) -> fn(Int) -> Int {
+    return fn(i: Int) -> Int {
+        match r {
+            Ok(n) => { return n + i }
+            Err(e) => { return i }
+        }
+    }
+}
+fn g[T](x: T) -> List[T] {
+    return map([1, 2], fn(i: Int) -> T { return x })
+}
+fn main(ctx: Ctx) {
+    let h = f(write_line(ctx, "a"))
+    let l = g(write_line(ctx, "b"))
+    match write_line(ctx, "\(h(1)) \(len(l))") { Ok(n) => { } Err(e) => { } }
+    match l[0] { Ok(n) => { } Err(e) => { } }
+}

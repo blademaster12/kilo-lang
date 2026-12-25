@@ -1,0 +1,65 @@
+// Cuenta palabras (una por línea) de la entrada: Map, sort_by con lambda, fold y '?'
+struct Cuenta {
+    palabra: Text
+    veces: Int
+}
+
+fn lee_todo() -> List[Text] {
+    var out: List[Text] = []
+    var seguir = true
+    while seguir {
+        match read_line() {
+            Some(l) => {
+                if len(l) > 0 {
+                    out = push(out, l)
+                }
+            }
+            None => {
+                seguir = false
+            }
+        }
+    }
+    return out
+}
+
+pure fn cuenta(ps: List[Text]) -> Map[Text, Int] {
+    var m: Map[Text, Int] = {}
+    for p in ps {
+        match get(m, p) {
+            Some(n) => {
+                m = put(m, p, n + 1)
+            }
+            None => {
+                m = put(m, p, 1)
+            }
+        }
+    }
+    return m
+}
+
+fn mas_frecuente(cs: List[Cuenta]) -> Maybe[Cuenta] {
+    let c = get(cs, 0)?
+    return Some(c)
+}
+
+fn main() {
+    let ps = lee_todo()
+    let m = cuenta(ps)
+    let cs = map(keys(m), fn(p: Text) -> Cuenta {
+        match get(m, p) {
+            Some(n) => {
+                return Cuenta{palabra: p, veces: n}
+            }
+            None => {
+                return Cuenta{palabra: p, veces: 0}
+            }
+        }
+    })
+    let orden = sort_by(cs, fn(a: Cuenta, b: Cuenta) -> Bool { return a.veces > b.veces })
+    let total = fold(orden, 0, fn(acc: Int, c: Cuenta) -> Int { return acc + c.veces })
+    print("palabras:", total, "| distintas:", len(m))
+    for c in orden {
+        print(c.palabra, c.veces)
+    }
+    print("más frecuente:", mas_frecuente(orden))
+}

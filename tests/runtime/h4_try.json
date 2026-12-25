@@ -1,0 +1,1 @@
+{"code": 0, "stderr": "", "stdout": "Ok(3.99)\nErr(\"no es un entero: 'x'\")\nErr(\"falta el campo precio\")\nOk(0.0)\nSome(5) None\nSome(42) None\nSome(true) None None Some(false)\nerrores: 20000\n"}

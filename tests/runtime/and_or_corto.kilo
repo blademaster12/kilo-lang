@@ -1,0 +1,6 @@
+pure fn boom() -> Bool {
+    return 1 / 0 == 1
+}
+fn main() {
+    print(false and boom(), true or boom())
+}

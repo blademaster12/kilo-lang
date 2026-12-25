@@ -1,0 +1,11 @@
+use io
+fn main(ctx: Ctx) {
+    let c = true
+    var r = write_line(ctx, "a")
+    if c {
+        match r { Ok(n) => { } Err(e) => { } }
+    } else {
+        r = write_line(ctx, "b")
+    }
+    match r { Ok(n) => { } Err(e) => { } }
+}

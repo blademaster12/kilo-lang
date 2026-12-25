@@ -1,0 +1,95 @@
+// B1 de la auditoría global r3: `x = push|set|put|remove(x, …)` con otra actualización dentro de una lambda del argumento
+enum E { Hoja(Int), Nada }
+struct S { xs: List[Int], n: Int }
+fn ult[T](xs: List[T], x: T) -> T {
+    var r = xs
+    r = push(r, x)
+    return r[len(r) - 1]
+}
+fn ap[T](x: T, f: fn(T) -> T) -> T { return f(x) }
+fn main() {
+    var xs: List[Int] = []
+    // mismo tipo, y tres niveles
+    xs = push(xs, fold([1, 2], 0, fn(a: Int, n: Int) -> Int {
+        var c = [0, 0]
+        c = set(c, 0, fold([n], 0, fn(b: Int, k: Int) -> Int {
+            var d = [b]
+            d = push(d, k * k)
+            return d[1]
+        }))
+        return a + c[0]
+    }))
+    print(xs)
+    xs = set(xs, 0, len(filter([1, 2, 3], fn(n: Int) -> Bool {
+        var m: Map[Int, Bool] = {}
+        m = put(m, n, n > 1)
+        match get(m, n) {
+            Some(b) => {
+                var q = [b]
+                q = push(q, true)
+                return q[0]
+            }
+            None => { return false }
+        }
+    })))
+    print(xs)
+    // Map: en la clave, en el valor y en la clave que se borra
+    var m: Map[Text, Int] = {"b": 1}
+    m = put(m, ap("a", fn(t: Text) -> Text {
+        var p: List[Text] = [t]
+        p = push(p, t + t)
+        return p[1]
+    }), ult([1], (fn(k: Int) -> Int {
+        var z = {1: 1}
+        z = put(z, k, 7)
+        return len(z)
+    })(5)))
+    print(m)
+    m = remove(m, fold(["b"], "", fn(a: Text, b: Text) -> Text {
+        var q: Map[Text, Int] = {b: 1, "z": 2}
+        q = remove(q, "z")
+        return a + keys(q)[0]
+    }))
+    print(m)
+    // la lambda es el propio valor que se guarda
+    var fs: List[fn(Int) -> Int] = []
+    fs = push(fs, fn(n: Int) -> Int {
+        var ys = [1]
+        ys = push(ys, n)
+        return len(ys)
+    })
+    print(len(fs), fs[0](1))
+    // en un struct, en un enum y junto a una interpolación
+    var ss: List[S] = []
+    ss = push(ss, S { xs: map([1, 2], fn(n: Int) -> Int {
+        var c = [n]
+        c = push(c, n + 1)
+        return c[1]
+    }), n: len(ss) })
+    print(ss)
+    var es: List[E] = [Nada]
+    es = push(es, ap(Hoja(1), fn(e: E) -> E {
+        var c = [e]
+        c = push(c, Hoja(2))
+        return c[1]
+    }))
+    print(es)
+    var ts = ["\(ult([1], 2))"]
+    ts = push(ts, "<\(ult(["a"], "b"))>" + ap("c", fn(t: Text) -> Text {
+        var c = ["x"]
+        c = push(c, "\(ult([t], "d"))\(t)")
+        return "\(c)"
+    }))
+    print(ts)
+    // dentro de un bucle, y una segunda actualización detrás de la primera
+    var acc: List[Int] = []
+    for i in 0..3 {
+        acc = push(acc, fold([i], 0, fn(a: Int, n: Int) -> Int {
+            var c = [a]
+            c = push(c, n)
+            return c[1] * 10
+        }))
+        acc = push(acc, i)
+    }
+    print(acc)
+}

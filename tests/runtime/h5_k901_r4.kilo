@@ -1,0 +1,10 @@
+fn cola(s: Text) -> Text {
+    var i = 0
+    while i < len(s) {
+        i = i + 1
+    }
+    return s[i..len(s)]
+}
+fn main() {
+    print(cola(""))
+}

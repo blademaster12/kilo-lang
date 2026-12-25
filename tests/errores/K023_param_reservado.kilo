@@ -1,0 +1,6 @@
+pure fn f(Some: Int) -> Int {
+    return Some
+}
+fn main() {
+    print(f(1))
+}

@@ -1,0 +1,9 @@
+struct Done {
+    a: Int
+}
+fn main() {
+    let Done = true
+    if Done {
+        print("x")
+    }
+}

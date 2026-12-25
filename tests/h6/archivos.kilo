@@ -1,0 +1,56 @@
+use io
+
+fn say(ctx: Ctx, s: Text) {
+    match write_line(ctx, s) {
+        Ok(n) => { }
+        Err(e) => { }
+    }
+}
+
+fn rd(ctx: Ctx, p: Text) {
+    match read_file(ctx, p) {
+        Ok(t) => { say(ctx, "OK  leer \(p): [\(t)] \(len(t))") }
+        Err(e) => { say(ctx, "ERR leer \(p): \(e)") }
+    }
+}
+
+fn wr(ctx: Ctx, p: Text, d: Text) {
+    match write_file(ctx, p, d) {
+        Ok(n) => { say(ctx, "OK  escribir \(p): \(n)") }
+        Err(e) => { say(ctx, "ERR escribir \(p): \(e)") }
+    }
+}
+
+fn main(ctx: Ctx) {
+    rd(ctx, "in.txt")
+    rd(ctx, "sub/s.txt")
+    rd(ctx, "./sub//s.txt")
+    rd(ctx, "vacio.txt")
+    rd(ctx, "unicode.txt")
+    rd(ctx, "link.txt")
+    rd(ctx, "linkdir/s.txt")
+    rd(ctx, "nope.txt")
+    rd(ctx, "sub")
+    rd(ctx, "sub/")
+    rd(ctx, "")
+    rd(ctx, ".")
+    rd(ctx, "/etc/passwd")
+    rd(ctx, "../secreto.txt")
+    rd(ctx, "sub/../in.txt")
+    rd(ctx, "sub/../../secreto.txt")
+    rd(ctx, "a\0b")
+    rd(ctx, "fifo")
+    wr(ctx, "nuevo.txt", "nuevo\n")
+    wr(ctx, "nuevo.txt", "reescrito")
+    wr(ctx, "sub/n2.txt", "x")
+    wr(ctx, "vacio_nuevo.txt", "")
+    wr(ctx, "linkdir/n3.txt", "x")
+    wr(ctx, "link.txt", "pwn")
+    wr(ctx, "../fuera.txt", "x")
+    wr(ctx, "/tmp/fuera_abs.txt", "x")
+    wr(ctx, "nodir/f.txt", "x")
+    wr(ctx, "sub", "x")
+    wr(ctx, "fifo", "x")
+    rd(ctx, "nuevo.txt")
+    rd(ctx, "vacio_nuevo.txt")
+}

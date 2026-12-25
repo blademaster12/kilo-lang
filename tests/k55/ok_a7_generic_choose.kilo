@@ -1,0 +1,16 @@
+use io
+fn choose[T](c: Bool, a: T, b: T) -> T {
+    if c { return a }
+    return b
+}
+fn wrap[T](x: T) -> List[T] {
+    return [x]
+}
+fn main(ctx: Ctx) {
+    let r = choose(true, write_line(ctx, "a"), write_line(ctx, "b"))
+    match r { Ok(n) => { } Err(e) => { } }
+    let l = wrap(write_line(ctx, "c"))
+    match l[0] { Ok(n) => { } Err(e) => { } }
+    let k = choose(false, 1, 2)
+    match write_line(ctx, text(k)) { Ok(n) => { } Err(e) => { } }
+}

@@ -1,0 +1,9 @@
+// v0.3: con conteo de referencias los textos descartados se liberan; para alcanzar el límite
+// hay que GUARDARLOS. El programa debe parar con «memoria agotada» y RSS acotado.
+fn main() {
+    var xs: List[Text] = []
+    for i in 0..100000000 {
+        xs = push(xs, text(i))
+    }
+    print(len(xs))
+}

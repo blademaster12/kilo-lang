@@ -1,0 +1,9 @@
+use io
+fn main(ctx: Ctx) {
+    let r = write_line(ctx, "a")
+    let rs = [1, 2, 3]
+    let big = filter(rs, fn(x: Int) -> Bool { match r { Ok(n) => { return x > n } Err(e) => { return false } } })
+    let tot = fold(rs, 0, fn(acc: Int, x: Int) -> Int { match r { Ok(n) => { return acc + x + n } Err(e) => { return acc } } })
+    let s = sort_by(rs, fn(a: Int, b: Int) -> Bool { match r { Ok(n) => { return a < b + n } Err(e) => { return a < b } } })
+    match write_line(ctx, "\(len(big)) \(tot) \(len(s))") { Ok(q) => { } Err(e) => { } }
+}

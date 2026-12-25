@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+# binaries produced by `kilo build`
+/ejemplos/*
+!/ejemplos/*.kilo
+!/ejemplos/datos/
+!/ejemplos/finanzas/
+/ejemplos/finanzas/*
+!/ejemplos/finanzas/*.kilo
+.*.tmp

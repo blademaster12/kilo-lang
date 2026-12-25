@@ -1,0 +1,8 @@
+fn main() {
+    let s = "añb"
+    print(s[0..1])
+    let i = len(s) - 2
+    print("antes")
+    print(s[0..i])
+    print("nunca")
+}

@@ -1,0 +1,6 @@
+use io
+fn main(ctx: Ctx) {
+    var r = write_line(ctx, "a")
+    r = fold([1], r, fn(a: Result[Int], x: Int) -> Result[Int] { return a })
+    match r { Ok(n) => { } Err(e) => { } }
+}

@@ -1,0 +1,13 @@
+// `kilo test`: un test que pasa, uno que falla un assert_eq y uno que entra en pánico (70): cada uno en su proceso.
+test fn pasa() {
+    assert_eq(1 + 1, 2)
+}
+
+test fn falla() {
+    assert_eq(1 + 1, 3)
+}
+
+test fn panico() {
+    let z = 0
+    print(1 / z)
+}

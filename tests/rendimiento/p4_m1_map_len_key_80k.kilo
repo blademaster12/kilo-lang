@@ -1,0 +1,6 @@
+fn add(m: Map[Int, Int]) -> Map[Int, Int] { return put(m, len(m), 1) }
+fn main() {
+    var m: Map[Int, Int] = {}
+    for i in 0..80000 { m = add(m) }
+    print(len(m))
+}

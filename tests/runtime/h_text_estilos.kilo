@@ -1,0 +1,5 @@
+fn main() {
+    let xs = [1, 2, 3]
+    let n: Maybe[Int] = None
+    print(text(xs), text(n), text(Some(5)), text(2.0), text(2.5))
+}

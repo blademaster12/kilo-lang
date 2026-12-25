@@ -1,0 +1,9 @@
+fn write(x: Int) -> Int { return x + 1 }
+fn read_file(a: Text) -> Text { return a + "!" }
+struct Ctx { a: Int }
+fn main() {
+    let use = 3
+    let io = 4
+    let c = Ctx { a: use + io }
+    print(write(c.a), read_file("x"))
+}

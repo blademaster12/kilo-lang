@@ -1,0 +1,38 @@
+// Pruebas con `kilo test`:  ./kilo.py test ejemplos/pruebas.kilo
+// Cada `test fn` se ejecuta en su propio proceso; `run` y `build` los ignoran.
+pure fn limita(x: Int, lo: Int, hi: Int) -> Int {
+    if x < lo {
+        return lo
+    }
+    if x > hi {
+        return hi
+    }
+    return x
+}
+
+pure fn media(xs: List[Int]) -> Dec {
+    if len(xs) == 0 {
+        return 0.0
+    }
+    return dec(fold(xs, 0, pure fn(a: Int, b: Int) -> Int { return a + b })) / dec(len(xs))
+}
+
+fn main() {
+    print("limita(15, 0, 10) =", limita(15, 0, 10))
+    print("media([1, 2, 4]) =", media([1, 2, 4]))
+}
+
+test fn limita_dentro_del_rango() {
+    assert_eq(limita(5, 0, 10), 5)
+    assert_eq(limita(-3, 0, 10), 0)
+    assert_eq(limita(15, 0, 10), 10)
+}
+
+test fn media_de_lista_vacia() {
+    assert_eq(media([]), 0.0)
+}
+
+test fn media_exacta() {
+    assert_eq(media([1, 2, 4]), 2.333333333333)
+    assert(media([2, 2]) == 2.0)
+}

@@ -1,0 +1,9 @@
+use io
+fn keep[T](c: Bool, x: T, d: T) -> T {
+    if c { return x }
+    return d
+}
+fn main(ctx: Ctx) {
+    let r = keep(false, write_line(ctx, "a"), Ok(0))
+    match r { Ok(q) => { } Err(e) => { } }
+}

@@ -1,0 +1,6 @@
+use io
+fn main(ctx: Ctx) {
+    let r = read_file(ctx, "cfg.txt")
+    let xs = map([1, 2], fn(i: Int) -> Text { match r { Ok(t) => { return t } Err(e) => { return e } } })
+    match write_line(ctx, text(xs)) { Ok(q) => { } Err(e) => { } }
+}

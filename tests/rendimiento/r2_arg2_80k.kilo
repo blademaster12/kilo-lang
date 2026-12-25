@@ -1,0 +1,8 @@
+struct St { m: Map[Int, Int], n: Int }
+struct Sl { xs: List[Int], n: Int }
+fn step(s: St, k: Int) -> St { return St { m: put(s.m, 0 - k, k), n: s.n + 1 } }
+fn main() {
+    var st = St { m: {}, n: 0 }
+    for i in 0..80000 { st = step(St { m: put(st.m, i, i), n: st.n + 1 }, i) }
+    print(st.n, len(st.m))
+}

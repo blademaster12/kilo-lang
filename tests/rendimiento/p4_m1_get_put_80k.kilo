@@ -1,0 +1,14 @@
+fn bump(m: Map[Int, List[Int]], k: Int) -> Map[Int, List[Int]] {
+    return put(m, k + len(m) * 0, push(gl(get(m, k)), len(m)))
+}
+fn gl(o: Maybe[List[Int]]) -> List[Int] {
+    match o {
+        Some(l) => { return l }
+        None => { return [] }
+    }
+}
+fn main() {
+    var m: Map[Int, List[Int]] = {}
+    for i in 0..80000 { m = bump(m, i) }
+    print(len(m))
+}

@@ -1,0 +1,1 @@
+{"code": 3, "stderr": "", "stdout": "K090: capacidad denegada: el programa no recibió --allow args\n", "run_flags": ["--allow", "write"]}

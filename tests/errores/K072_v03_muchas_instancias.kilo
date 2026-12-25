@@ -1,0 +1,15 @@
+fn f[T](x: T, n: Int) -> Int {
+    if n == 0 {
+        return 0
+    }
+    return f(x, n - 1) + g(x, n) + g([x], n) + g(Some(x), n)
+}
+fn g[T](x: T, n: Int) -> Int {
+    if n == 0 {
+        return 0
+    }
+    return f([x], n - 1) + f(Some(x), n - 1)
+}
+fn main() {
+    print(f(1, 3))
+}

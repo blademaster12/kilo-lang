@@ -1,0 +1,6 @@
+fn primero(s: Text) -> Text {
+    return s[0..0]
+}
+fn main() {
+    print(primero(""))
+}

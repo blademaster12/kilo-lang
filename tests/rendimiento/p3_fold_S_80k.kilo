@@ -1,0 +1,15 @@
+// fold con acumulador List[S]: el acumulador se cede a la función en cada paso
+struct S { id: Int, kids: List[S] }
+fn range_l(n: Int) -> List[Int] {
+    var r: List[Int] = []
+    for i in 0..n { r = push(r, i) }
+    return r
+}
+fn main() {
+    let init: List[S] = []
+    let r = fold(range_l(80000), init, fn(acc: List[S], i: Int) -> List[S] { return push(acc, S { id: i, kids: [] }) })
+    print(len(r), len(init))
+    let im: Map[Int, S] = {}
+    let m = fold(range_l(80000), im, fn(acc: Map[Int, S], i: Int) -> Map[Int, S] { return put(acc, i, S { id: i, kids: [] }) })
+    print(len(m))
+}

@@ -1,0 +1,11 @@
+// helpers con List[fn] y con un enum recursivo por List (los dos «pueden contener la lista»)
+enum J { Nn(Int), A(List[J]) }
+fn pf(xs: List[fn(Int) -> Int], v: fn(Int) -> Int) -> List[fn(Int) -> Int] { return push(xs, v) }
+fn pj(xs: List[J], v: J) -> List[J] { return push(xs, v) }
+fn main() {
+    var fs: List[fn(Int) -> Int] = []
+    for i in 0..80000 { fs = pf(fs, fn(x: Int) -> Int { return x + i }) }
+    var js: List[J] = []
+    for i in 0..80000 { js = pj(js, Nn(i)) }
+    print(len(fs), fs[5](1), len(js))
+}

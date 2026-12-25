@@ -1,0 +1,5 @@
+struct Punto { x: Int }
+fn main() {
+    let p: Punt = 1
+    print(p)
+}

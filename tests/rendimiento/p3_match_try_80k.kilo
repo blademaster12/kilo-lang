@@ -1,0 +1,39 @@
+// cesión a través de ? (Maybe y Result) y de match en un bucle. Las dos ramas reasignan la lista: si una
+// rama la dejara viva (p. ej. solo print), seguiría leyéndose en la siguiente iteración y se copiaría (SPEC §4).
+struct S { id: Int, kids: List[S] }
+fn mk(i: Int) -> Maybe[S] {
+    if i < 0 { return None }
+    return Some(S { id: i, kids: [] })
+}
+fn addq(xs: List[S], i: Int) -> Maybe[List[S]] {
+    let v = mk(i)?
+    return Some(push(xs, v))
+}
+fn addr(xs: List[S], i: Int) -> Result[List[S]] {
+    if i < 0 { return Err("negativo") }
+    return Ok(push(xs, S { id: i, kids: [] }))
+}
+fn add2(xs: List[S], i: Int) -> Result[List[S]] {
+    let ys = addr(xs, i)?
+    return addr(ys, i)
+}
+fn main() {
+    var xs: List[S] = []
+    for i in 0..80000 {
+        match addq(xs, i) {
+            Some(l) => { xs = l }
+            None => { xs = [] }
+        }
+    }
+    var ys: List[S] = []
+    for i in 0..40000 {
+        match add2(ys, i) {
+            Ok(l) => { ys = l }
+            Err(e) => {
+                print(e)
+                ys = []
+            }
+        }
+    }
+    print(len(xs), len(ys))
+}

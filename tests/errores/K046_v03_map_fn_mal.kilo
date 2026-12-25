@@ -1,0 +1,3 @@
+fn main() {
+    print(map([1, 2], fn(x: Text) -> Int { return 1 }))
+}

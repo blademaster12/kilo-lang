@@ -1,0 +1,30 @@
+fn main() {
+    var v0 = "a añ)z"
+    var v1 = "\\"
+    var v2 = ""
+    var v3 = "(0)z("
+    var v4 = "(( aé"
+    var v5 = "b\t ñ\n"
+    v5 = v3[0..0]
+    v1 = v1[1..1]
+    v1 = v3 + v0
+    v5 = v1[2..6]
+    var w11 = v1
+    while len(w11) > 0 {
+        w11 = w11[len(w11) - len(w11)..len(w11)]
+        v5 = v5 + "|"
+        w11 = ""
+    }
+    print(v4)
+    for x in sort([v0, v1, v2, v3, v4, v5]) { print(x) }
+    v1 = v5 + v1
+    print(v2 >= v5)
+    v1 = v3 + v0
+    v3 = v0[5..6]
+    print(v0)
+    print(v1)
+    print(v2)
+    print(v3)
+    print(v4)
+    print(v5)
+}

@@ -1,0 +1,8 @@
+use io
+fn main(ctx: Ctx) {
+    var r = write_line(ctx, "a")
+    match r { Ok(n) => { } Err(e) => { } }
+    r = write_line(ctx, "b")
+    let ok = fn(i: Int) -> Bool { match r { Ok(n) => { return true } Err(e) => { return false } } }
+    match write_line(ctx, text(ok(1))) { Ok(q) => { } Err(e) => { } }
+}

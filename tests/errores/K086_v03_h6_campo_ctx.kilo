@@ -1,0 +1,3 @@
+use io
+fn f(c: Ctx) -> Int { return c.h }
+fn main(ctx: Ctx) { }

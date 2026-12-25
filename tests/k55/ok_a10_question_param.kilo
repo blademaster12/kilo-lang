@@ -1,0 +1,11 @@
+use io
+fn twice(ctx: Ctx, r: Result[Int]) -> Result[Int] {
+    let n = r?
+    return Ok(n * 2)
+}
+fn pass(r: Result[Int]) -> Result[Int] {
+    return r
+}
+fn main(ctx: Ctx) {
+    match twice(ctx, pass(write_line(ctx, "a"))) { Ok(n) => { } Err(e) => { } }
+}

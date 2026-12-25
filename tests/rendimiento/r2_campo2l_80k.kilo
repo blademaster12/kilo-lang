@@ -1,0 +1,10 @@
+struct St { m: Map[Int, Int], n: Int }
+struct Sl { xs: List[Int], n: Int }
+fn main() {
+    var st = Sl { xs: [], n: 0 }
+    for i in 0..80000 {
+        st = Sl { xs: push(st.xs, i), n: st.n + 1 }
+        st = Sl { xs: set(st.xs, i, 0 - i), n: st.n + 1 }
+    }
+    print(st.n, len(st.xs), st.xs[7])
+}

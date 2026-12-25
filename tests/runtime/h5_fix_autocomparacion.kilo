@@ -1,0 +1,54 @@
+// Regresión árbitro v0.3 H1–H4 fallo 1: comparar un valor consigo mismo era K901
+// (-Werror=tautological-compare). Cubre parámetros, let, var, for, match, lambda; Int, Dec, Bool, Text; los 6 operadores.
+fn ints(x: Int) -> Text {
+    return text(x == x) + text(x != x) + text(x < x) + text(x <= x) + text(x > x) + text(x >= x)
+}
+fn decs(d: Dec) -> Text {
+    return text(d == d) + text(d != d) + text(d < d) + text(d <= d) + text(d > d) + text(d >= d)
+}
+fn bools(b: Bool) -> Bool {
+    return (b == b) and not (b != b)
+}
+fn texts(t: Text) -> Bool {
+    return t == t and not (t != t)
+}
+pure fn pura(x: Int, d: Dec) -> Bool {
+    return x <= x and d >= d
+}
+fn main() {
+    print(ints(7))
+    print(decs(1.5))
+    print(bools(true), bools(false), texts("a"), pura(1, 2.0))
+    let i = len([1])
+    let d = 0.25
+    let b = i == 1
+    let t = "x"
+    print(i == i, i != i, i < i, i <= i, i > i, i >= i)
+    print(d == d, d != d, d < d, d <= d, d > d, d >= d)
+    print(b == b, b != b, t == t, t != t)
+    var v = 3
+    var w = 2.5
+    var c = false
+    v = v + 1
+    print(v == v, v != v, v < v, v <= v, v > v, v >= v, w == w, w >= w, c == c, c != c)
+    for k in 0..2 {
+        print(k == k, k < k)
+    }
+    let m: Maybe[Int] = Some(4)
+    match m {
+        Some(z) => {
+            print(z == z, z > z)
+        }
+        None => {
+            print("no")
+        }
+    }
+    let xs = filter([1, 2, 3], fn(x: Int) -> Bool { return x >= x })
+    let ys = filter([1.0, 2.0], fn(x: Dec) -> Bool { return x != x })
+    let zs = filter([true, false], fn(x: Bool) -> Bool { return x == x })
+    let ws = filter(["a", "b"], fn(x: Text) -> Bool { return x == x })
+    print(xs, ys, zs, ws)
+    let f = fn(a: Int, e: Dec) -> Bool { return a == a and e <= e and i == i }
+    print(f(1, 1.0))
+    print(sort_by([3, 1, 2], fn(a: Int, z: Int) -> Bool { return a < a or a < z }))
+}

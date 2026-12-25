@@ -1,0 +1,11 @@
+fn tick(n: Int) -> Int {
+    var fs: List[fn(Int) -> Int] = [fn(x: Int) -> Int { return x }]
+    let snap = fs
+    fs = push(fs, fn(x: Int) -> Int { return x + len(snap) })
+    return fs[1](n)
+}
+fn main() {
+    var t = 0
+    for i in 0..30000000 { t = t + tick(i) % 7 }
+    print(t)
+}

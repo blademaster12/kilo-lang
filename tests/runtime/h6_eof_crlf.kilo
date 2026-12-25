@@ -1,0 +1,27 @@
+use io
+
+fn main(ctx: Ctx) {
+    var n = 0
+    var fin = false
+    while not fin {
+        match read_line(ctx) {
+            Ok(m) => {
+                match m {
+                    Some(l) => {
+                        n = n + 1
+                        match write_line(ctx, "[\(l)] \(len(l))") {
+                            Ok(k) => { }
+                            Err(e) => { }
+                        }
+                    }
+                    None => { fin = true }
+                }
+            }
+            Err(e) => { fin = true }
+        }
+    }
+    match write_line(ctx, "líneas: \(n)") {
+        Ok(k) => { }
+        Err(e) => { }
+    }
+}

@@ -1,0 +1,7 @@
+use io
+fn show(r: Result[Int]) -> Text {
+    return "\(r)"
+}
+fn main(ctx: Ctx) {
+    match write_line(ctx, show(write_line(ctx, "a"))) { Ok(n) => { } Err(e) => { } }
+}

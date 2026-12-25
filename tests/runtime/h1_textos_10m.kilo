@@ -1,0 +1,16 @@
+// H1: 10 millones de textos, listas y structs creados y descartados: memoria constante.
+struct Par {
+    nombre: Text
+    vals: List[Text]
+}
+fn main() {
+    var total = 0
+    var ultimo = ""
+    for i in 0..10000000 {
+        let t = "n=" + text(i)
+        let p = Par{nombre: t, vals: [t, text(i % 7)]}
+        total = total + len(p.nombre) + len(p.vals)
+        ultimo = p.vals[0]
+    }
+    print(total, ultimo)
+}

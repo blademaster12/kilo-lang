@@ -1,0 +1,6 @@
+fn f[Aa](x: Aa) -> Aa {
+    return x
+}
+fn main() {
+    print(f(1))
+}

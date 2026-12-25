@@ -1,0 +1,5 @@
+fn main() {
+    let s = "hola"
+    let n = len(s) + 1
+    print(s[0..n])
+}

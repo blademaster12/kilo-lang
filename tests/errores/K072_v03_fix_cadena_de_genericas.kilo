@@ -1,0 +1,94 @@
+fn a0[T](x: T) -> Int {
+    return a1(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a1[T](x: T) -> Int {
+    return a2(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a2[T](x: T) -> Int {
+    return a3(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a3[T](x: T) -> Int {
+    return a4(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a4[T](x: T) -> Int {
+    return a5(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a5[T](x: T) -> Int {
+    return a6(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a6[T](x: T) -> Int {
+    return a7(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a7[T](x: T) -> Int {
+    return a8(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a8[T](x: T) -> Int {
+    return a9(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a9[T](x: T) -> Int {
+    return a10(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a10[T](x: T) -> Int {
+    return a11(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a11[T](x: T) -> Int {
+    return a12(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a12[T](x: T) -> Int {
+    return a13(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a13[T](x: T) -> Int {
+    return a14(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a14[T](x: T) -> Int {
+    return a15(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a15[T](x: T) -> Int {
+    return a16(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a16[T](x: T) -> Int {
+    return a17(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a17[T](x: T) -> Int {
+    return a18(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a18[T](x: T) -> Int {
+    return a19(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a19[T](x: T) -> Int {
+    return a20(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a20[T](x: T) -> Int {
+    return a21(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a21[T](x: T) -> Int {
+    return a22(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a22[T](x: T) -> Int {
+    return a23(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a23[T](x: T) -> Int {
+    return a24(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a24[T](x: T) -> Int {
+    return a25(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a25[T](x: T) -> Int {
+    return a26(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a26[T](x: T) -> Int {
+    return a27(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a27[T](x: T) -> Int {
+    return a28(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a28[T](x: T) -> Int {
+    return a29(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a29[T](x: T) -> Int {
+    return a30(fn(p: T, q: T, r: T) -> T { return x })
+}
+fn a30[T](x: T) -> Int {
+    return 0
+}
+fn main() { print(a0(1)) }

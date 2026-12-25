@@ -1,0 +1,11 @@
+struct St { m: Map[Int, Int], n: Int }
+struct Sl { xs: List[Int], n: Int }
+// M1 de la auditoría global r2: dos actualizaciones del struct por vuelta
+fn main() {
+    var st = St { m: {}, n: 0 }
+    for i in 0..80000 {
+        st = St { m: put(st.m, i, i), n: st.n + 1 }
+        st = St { m: put(st.m, 0 - i, i), n: st.n + 1 }
+    }
+    print(st.n, len(st.m))
+}

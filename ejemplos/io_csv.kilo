@@ -1,0 +1,158 @@
+// Procesa un CSV de un directorio capa y escribe un resumen en otro.
+//   kilo.py run ejemplos/io_csv.kilo --allow write --allow read:ejemplos/datos --allow write:SALIDA   (SALIDA debe existir; datos de ejemplo: ejemplos/datos/cartera.csv)
+// DATOS/cartera.csv: líneas "TICKER,cantidad,precio". Admite texto UTF-8 (SOCIÉTÉ,2,3.0): read_file ya devuelve
+// solo UTF-8 válido (si el archivo tiene bytes no válidos es Err K093, no un aborto), y como en UTF-8 los bytes
+// de ',' (44) y '\n' (10) nunca aparecen dentro de un carácter de varios bytes, se corta justo en ellos: byte_at
+// los reconoce y s[a..b] nunca parte un carácter. char_len(s, i) da el largo del carácter que empieza en i
+// (aquí se usa para contar los caracteres del ticker).
+use io
+
+fn es(t: Text, i: Int, b: Int) -> Bool {
+    match byte_at(t, i) {
+        Some(x) => { return x == b }
+        None => { return false }
+    }
+}
+
+// quita un \r final (CRLF) y un BOM inicial (EF BB BF): los CSV de Windows los traen
+fn sin_cr(l: Text) -> Text {
+    if len(l) > 0 and es(l, len(l) - 1, 13) {
+        return l[0..len(l) - 1]
+    }
+    return l
+}
+
+fn sin_bom(t: Text) -> Text {
+    if len(t) >= 3 and es(t, 0, 239) and es(t, 1, 187) and es(t, 2, 191) {
+        return t[3..len(t)]
+    }
+    return t
+}
+
+// ¿hay un BOM (EF BB BF) en `l`? Solo se admite al principio del archivo (sin_bom): en otro sitio es un error
+fn hay_bom(l: Text) -> Bool {
+    var i = 0
+    while i + 2 < len(l) {
+        if es(l, i, 239) and es(l, i + 1, 187) and es(l, i + 2, 191) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// Dec se desborda con un abort (70, como toda la aritmética); con un CSV que no controlamos preferimos un Err limpio:
+// los productos y las sumas se mantienen dentro de ±1e26 (el límite de Dec es 1.7e26)
+fn lim() -> Dec {
+    return 100000000000000000000000000.0
+}
+
+fn cabe_producto(q: Int, p: Dec) -> Bool {
+    if q == 0 {
+        return true
+    }
+    let b = lim() / dec(q)
+    let nb = 0.0 - b
+    if b > nb {
+        return p <= b and p >= nb
+    }
+    return p <= nb and p >= b
+}
+
+fn cabe_suma(a: Dec, b: Dec) -> Bool {
+    let n = 0.0 - lim()
+    if b > 0.0 {
+        return a <= lim() - b
+    }
+    return a >= n - b
+}
+
+// parte `t` por el byte `sep` (44 = ',', 10 = '\n')
+fn parte(t: Text, sep: Int) -> List[Text] {
+    var out: List[Text] = []
+    var ini = 0
+    var i = 0
+    while i < len(t) {
+        if es(t, i, sep) {
+            out = push(out, t[ini..i])
+            ini = i + 1
+        }
+        i = i + 1
+    }
+    if sep == 44 or ini < len(t) {
+        out = push(out, t[ini..len(t)])
+    }
+    return out
+}
+
+// cuántos caracteres (no bytes) tiene t
+fn caracteres(t: Text) -> Int {
+    var n = 0
+    var i = 0
+    while i < len(t) {
+        match char_len(t, i) {
+            Some(k) => { i = i + k }
+            None => { i = i + 1 }
+        }
+        n = n + 1
+    }
+    return n
+}
+
+fn valor(linea: Text) -> Result[Dec] {
+    let c = parte(linea, 44)
+    if len(c) != 3 {
+        return Err("línea mal formada: \(linea)")
+    }
+    match parse_int(c[1]) {
+        Some(q) => {
+            match parse_dec(c[2]) {
+                Some(p) => {
+                    if not cabe_producto(q, p) {
+                        return Err("importe demasiado grande en \(c[0])")
+                    }
+                    return Ok(dec(q) * p)
+                }
+                None => { return Err("precio no válido en \(c[0]) (\(caracteres(c[0])) caracteres)") }
+            }
+        }
+        None => { return Err("cantidad no válida en \(c[0])") }
+    }
+}
+
+fn procesa(ctx: Ctx) -> Result[Text] {
+    let crudo = read_file(ctx, "cartera.csv")?
+    let t = sin_bom(crudo)
+    var total = 0.0
+    var informe = ""
+    for linea in parte(t, 10) {
+        let l = sin_cr(linea)
+        if len(l) > 0 {          // las líneas vacías se saltan
+            if hay_bom(l) {
+                return Err("BOM (EF BB BF) fuera del inicio del archivo")
+            }
+            let v = valor(l)?
+            if not cabe_suma(total, v) {
+                return Err("el total es demasiado grande")
+            }
+            total = total + v
+            informe = informe + "\(l) -> \(v)\n"
+        }
+    }
+    let n = write_file(ctx, "resumen.txt", informe + "total \(total)\n")?
+    return Ok("total \(total) (\(n) bytes escritos)")
+}
+
+fn aviso(ctx: Ctx, s: Text) {
+    match write_line(ctx, s) {
+        Ok(n) => { }
+        Err(e) => { }      // sin salida estándar no hay dónde avisar
+    }
+}
+
+fn main(ctx: Ctx) {
+    match procesa(ctx) {
+        Ok(m) => { aviso(ctx, m) }
+        Err(e) => { aviso(ctx, "error: \(e)") }
+    }
+}

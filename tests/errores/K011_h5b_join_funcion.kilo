@@ -1,0 +1,6 @@
+fn join(a: Int) -> Int {
+    return a
+}
+fn main() {
+    print(join(1))
+}

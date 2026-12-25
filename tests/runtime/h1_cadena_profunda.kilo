@@ -1,0 +1,14 @@
+// H1: una cadena de 1 millón de nodos anidados se libera sin recursión (sin desbordar la pila).
+struct Nodo {
+    v: Int
+    hijos: List[Nodo]
+}
+fn main() {
+    var n = Nodo{v: 0, hijos: []}
+    for i in 1..1000000 {
+        n = Nodo{v: i, hijos: [n]}
+    }
+    print(n.v, len(n.hijos), n.hijos[0].v)
+    n = Nodo{v: -1, hijos: []}
+    print(n)
+}

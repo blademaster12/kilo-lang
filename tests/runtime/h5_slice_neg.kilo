@@ -1,0 +1,5 @@
+fn main() {
+    let s = "hola"
+    let n = 0 - 1
+    print(s[n..2])
+}

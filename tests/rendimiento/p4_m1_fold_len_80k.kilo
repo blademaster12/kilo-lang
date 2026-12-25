@@ -1,0 +1,11 @@
+struct S { id: Int, kids: List[S] }
+fn rg(n: Int) -> List[Int] {
+    var r: List[Int] = []
+    for i in 0..n { r = push(r, i) }
+    return r
+}
+fn main() {
+    let e: List[S] = []
+    let r = fold(rg(80000), e, fn(acc: List[S], i: Int) -> List[S] { return push(acc, S { id: len(acc), kids: [] }) })
+    print(len(r), r[79999].id)
+}

@@ -1,0 +1,15 @@
+use io
+fn hay(r: Result[Maybe[Text]]) -> Bool {
+    match r { Ok(m) => { match m { Some(l) => { return true } None => { return false } } } Err(e) => { return false } }
+}
+fn main(ctx: Ctx) {
+    var r = read_line(ctx)
+    var n = 0
+    while hay(r) {
+        n = n + 1
+        r = read_line(ctx)
+    }
+    r = Ok(None)
+    match write_line(ctx, text(n)) { Ok(q) => { } Err(e) => { } }
+    match r { Ok(m) => { } Err(e) => { } }
+}

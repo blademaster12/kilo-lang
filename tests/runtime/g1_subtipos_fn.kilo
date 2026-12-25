@@ -1,0 +1,13 @@
+fn diez(x: Int) -> Int { return x + 10 }
+pure fn uno(x: Int) -> Int { return x + 1 }
+fn llama(g: fn(Int) -> Int) -> Int { return g(1) }
+pure fn llama_pura(g: pure fn(Int) -> Int) -> Int { return g(1) }
+fn con_pura(k: fn(pure fn(Int) -> Int) -> Int) -> Int { return k(uno) }
+fn dos[T](x: T, y: T) -> List[T] { return [x, y] }
+fn main() {
+    let mezcla = [uno, diez]
+    let m = {1: uno, 2: diez}
+    print(map(mezcla, llama), map(values(m), llama), con_pura(llama) + llama(dos(diez, uno)[0]))
+    print(dos(uno, diez))
+    print(llama_pura)
+}

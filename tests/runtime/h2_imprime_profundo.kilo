@@ -1,0 +1,11 @@
+enum Lista {
+    Nil
+    Cons(Int, Lista)
+}
+fn main() {
+    var l = Nil
+    for i in 0..1000000 {
+        l = Cons(i, l)
+    }
+    print(l)
+}

@@ -1,0 +1,7 @@
+use io
+fn b[T](x: T) -> Int { return 1 }
+fn a[T](x: T) -> Int { return b(x) }
+fn main(ctx: Ctx) {
+    match write_line(ctx, text(a(5))) { Ok(n) => { } Err(e) => { } }
+    match write_line(ctx, text(a(write_line(ctx, "x")))) { Ok(n) => { } Err(e) => { } }
+}

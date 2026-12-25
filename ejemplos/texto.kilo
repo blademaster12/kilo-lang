@@ -1,0 +1,25 @@
+// Texto en Kilo v0.3: interpolación, recortes s[a..b], orden de Text y Unicode.
+struct Par { clave: Text, valor: Int }
+
+fn titulo(s: Text) -> Text {
+    // los índices son posiciones en BYTES y deben caer entre dos caracteres (aquí: ASCII)
+    return "[" + s[0..1] + "]" + s[1..len(s)]
+}
+
+fn main() {
+    let nombre = "Año"
+    let n = 3
+    let p = Par { clave: "k", valor: 7 }
+    print("hola \(nombre): len=\(len(nombre)) bytes, n+1=\(n + 1), ok=\(n > 2)")
+    print("par: \(p) lista: \([1, 2, 3]) nada: \(None_ejemplo())")
+    print(titulo("kilo"), titulo("ab"))
+    let e = "añb€"
+    print(e[0..1], e[1..3], e[3..4], e[4..len(e)])
+    print("ana" < "bob", "abc" < "abd", "Z" < "a", "é" > "z", "" < "a")
+    print(sort(["pera", "Manzana", "ñu", "abeja", "Zorro"]))
+    print("comillas \"\(nombre)\" y barra \\(n)")
+}
+
+fn None_ejemplo() -> Maybe[Int] {
+    return None
+}

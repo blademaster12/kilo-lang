@@ -1,0 +1,18 @@
+use io
+fn ok(r: Result[Text]) -> Bool {
+    match r { Ok(t) => { return true } Err(e) => { return false } }
+}
+fn main(ctx: Ctx) {
+    var r = read_file(ctx, "cfg.txt")
+    var i = 0
+    while not ok(r) and i < 3 {
+        r = read_file(ctx, "cfg.txt")
+        i = i + 1
+    }
+    match r {
+        Ok(t) => { match write_line(ctx, t) { Ok(n) => { } Err(e) => { } } }
+        Err(e) => { match write_line(ctx, "sin cfg: \(e)") { Ok(n) => { } Err(e2) => { } } }
+    }
+    r = read_file(ctx, "otro.txt")
+    match r { Ok(t) => { } Err(e) => { } }
+}

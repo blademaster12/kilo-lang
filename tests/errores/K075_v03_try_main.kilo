@@ -1,0 +1,3 @@
+fn main() {
+    let x = parse_int("5")?
+}

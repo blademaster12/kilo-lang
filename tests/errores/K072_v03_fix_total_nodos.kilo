@@ -1,0 +1,12 @@
+fn d[T](x: T) -> fn(T, T) -> T {
+    return fn(a: T, c: T) -> T { return x }
+}
+fn b[T](x: T, n: Int) -> Int {
+    if n == 0 {
+        return 0
+    }
+    return b(Some(x), n - 1) + b([x], n - 1) + b(Ok(x), n - 1)
+}
+fn main() {
+    print(b(d(d(d(d(1)))), 5))
+}

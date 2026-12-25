@@ -1,0 +1,24 @@
+// Lee números de la entrada estándar y suma los válidos
+fn main() {
+    var suma = 0.0
+    var malas = 0
+    var seguir = true
+    while seguir {
+        match read_line() {
+            Some(linea) => {
+                match parse_dec(linea) {
+                    Some(n) => {
+                        suma = suma + n
+                    }
+                    None => {
+                        malas = malas + 1
+                    }
+                }
+            }
+            None => {
+                seguir = false
+            }
+        }
+    }
+    print("suma:", suma, "| líneas no válidas:", malas)
+}

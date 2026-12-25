@@ -1,0 +1,7 @@
+pure fn f() -> Int {
+    print("hola")
+    return 1
+}
+fn main() {
+    print(f())
+}

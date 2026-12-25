@@ -1,0 +1,13 @@
+fn main() {
+    var seguir = true
+    while seguir {
+        match read_line() {
+            Some(l) => {
+                print(l)
+            }
+            None => {
+                seguir = false
+            }
+        }
+    }
+}

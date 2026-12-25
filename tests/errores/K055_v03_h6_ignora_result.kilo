@@ -1,0 +1,2 @@
+use io
+fn main(ctx: Ctx) { write_line(ctx, "x") }

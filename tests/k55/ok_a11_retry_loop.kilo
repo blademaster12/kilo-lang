@@ -1,0 +1,16 @@
+use io
+fn main(ctx: Ctx) {
+    var r = read_file(ctx, "datos.txt")
+    var n = 0
+    var seguir = true
+    while seguir and n < 3 {
+        match r {
+            Ok(t) => { seguir = false }
+            Err(e) => {
+                n = n + 1
+                r = read_file(ctx, "datos.txt")
+            }
+        }
+    }
+    match r { Ok(t) => { } Err(e) => { } }
+}

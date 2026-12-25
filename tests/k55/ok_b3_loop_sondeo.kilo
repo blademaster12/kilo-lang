@@ -1,0 +1,10 @@
+use io
+fn main(ctx: Ctx) {
+    var r: Result[Maybe[Text]] = Ok(None)
+    var i = 0
+    while i < 3 {
+        r = read_line(ctx)
+        match r { Ok(m) => { } Err(e) => { } }
+        i = i + 1
+    }
+}

@@ -1,0 +1,5 @@
+pure fn f(g: fn(Int) -> Int) -> Int {
+    return g(1)
+}
+fn main() {
+}

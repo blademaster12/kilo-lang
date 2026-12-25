@@ -1,0 +1,9 @@
+fn main() {
+    var fs: List[fn(Int) -> Int] = [fn(x: Int) -> Int { return x }]
+    for i in 0..5 {
+        let snap = fs
+        fs = push(fs, fn(x: Int) -> Int { return x + len(snap) })
+        fs = push(fs, fn(x: Int) -> Int { return x + len(snap) })
+    }
+    print(len(fs), fs[3](1))
+}

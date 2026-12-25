@@ -1,0 +1,44 @@
+// E/S con capacidades: copia la entrada estándar a la salida numerando las líneas.
+//   kilo.py run ejemplos/io_eco.kilo --allow read --allow write
+// Sin --allow, el programa no lee ni escribe nada y termina sin error.
+// Una línea que no sea UTF-8 válido (o de más de 16 MiB) llega como Err, no aborta: aquí se informa y se sigue.
+use io
+
+fn emite(ctx: Ctx, s: Text) -> Result[Int] {
+    return write_line(ctx, s)
+}
+
+// Escribir un aviso final: si ni siquiera se puede escribir no hay dónde contarlo, así que el Err se mira y se descarta
+// a propósito (un `let w = emite(...)` que nunca se lee es K055: no se pierde un Err sin querer).
+fn aviso(ctx: Ctx, s: Text) {
+    match emite(ctx, s) {
+        Ok(n) => { }
+        Err(e) => { }
+    }
+}
+
+fn copia(ctx: Ctx, n: Int) -> Result[Int] {
+    match read_line(ctx) {
+        Ok(m) => {
+            match m {
+                Some(l) => {
+                    let w = emite(ctx, "\(n): \(l)")?
+                    return copia(ctx, n + 1)
+                }
+                None => { return Ok(n - 1) }
+            }
+        }
+        Err(e) => {
+            // línea no válida: se cuenta como una línea más y se sigue con la siguiente
+            let w = emite(ctx, "\(n): <línea descartada: \(e)>")?
+            return copia(ctx, n + 1)
+        }
+    }
+}
+
+fn main(ctx: Ctx) {
+    match copia(ctx, 1) {
+        Ok(n) => { aviso(ctx, "-- \(n) líneas") }
+        Err(e) => { aviso(ctx, "no se pudo: \(e)") }
+    }
+}

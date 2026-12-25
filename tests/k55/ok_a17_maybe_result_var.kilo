@@ -1,0 +1,9 @@
+use io
+fn main(ctx: Ctx) {
+    var r = write_line(ctx, "a")
+    match r { Ok(n) => { } Err(e) => { } }
+    r = write_line(ctx, "b")
+    match r { Ok(n) => { } Err(e) => { } }
+    r = write_line(ctx, "c")
+    match r { Ok(n) => { } Err(e) => { } }
+}

@@ -1,0 +1,2 @@
+use io
+fn main(ctx: Ctx) { match read_file(ctx, "../x") { Ok(t) => { } Err(e) => { } } }

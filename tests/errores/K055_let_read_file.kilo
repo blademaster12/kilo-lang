@@ -1,0 +1,5 @@
+use io
+
+fn main(ctx: Ctx) {
+    let z = read_file(ctx, "nope")
+}

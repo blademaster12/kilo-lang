@@ -1,0 +1,7 @@
+fn bump(c: List[Int], i: Int) -> List[Int] { return set(c, i, c[i] + 1) }
+fn main() {
+    var c: List[Int] = []
+    for i in 0..80000 { c = push(c, 0) }
+    for i in 0..80000 { c = bump(c, i) }
+    print(len(c), c[3])
+}

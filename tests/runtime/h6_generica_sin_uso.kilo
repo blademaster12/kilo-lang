@@ -1,0 +1,18 @@
+use io
+
+fn leer[T](c: Ctx, x: T) -> Result[Maybe[Text]] {
+    return read_line(c)
+}
+fn esc[T](c: Ctx, x: T) -> Result[Int] {
+    return write_line(c, "x")
+}
+fn arch[T](c: Ctx, x: T) -> Result[Text] {
+    let t = write_file(c, "a", "b")?
+    return read_file(c, "a")
+}
+fn main(ctx: Ctx) {
+    match write_line(ctx, "hola") {
+        Ok(n) => { }
+        Err(e) => { }
+    }
+}

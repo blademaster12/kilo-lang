@@ -1,0 +1,26 @@
+// Módulo csv: lee líneas "símbolo,tasa por 8 h". Usa el módulo apr (que también importa main: se compila una sola vez).
+import "apr.kilo"
+
+pub struct Fila {
+    simbolo: Text
+    tasa: Dec
+}
+
+pub fn linea(l: Text) -> Maybe[Fila] {
+    let c = split(l, ",")
+    if len(c) != 2 {
+        return None
+    }
+    let rate = parse_dec(trim(c[1]))?
+    return Some(Fila { simbolo: trim(c[0]), tasa: rate })
+}
+
+// formato de salida de una fila (privado: main no lo necesita)
+fn formato(f: Fila) -> Text {
+    return pad_right(f.simbolo, 4, " ") + " APR: \(apr.apr(f.tasa)) -> \(apr.quien_paga(f.tasa))"
+}
+
+pub fn describe(l: Text) -> Maybe[Text] {
+    let f = linea(l)?
+    return Some(formato(f))
+}

@@ -1,0 +1,10 @@
+fn uno(s: Text, i: Int) -> Text {
+    return s[i..i + 1]
+}
+fn main() {
+    let a = ""
+    print(a[0..0])
+    if len(a) > 0 {
+        print(uno(a, 0))
+    }
+}

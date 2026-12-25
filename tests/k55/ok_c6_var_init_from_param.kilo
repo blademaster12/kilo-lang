@@ -1,0 +1,9 @@
+use io
+fn step(ctx: Ctx, prev: Result[Int]) -> Result[Int] {
+    var r = prev
+    match r { Ok(n) => { r = write_line(ctx, "more") } Err(e) => { } }
+    return r
+}
+fn main(ctx: Ctx) {
+    match step(ctx, write_line(ctx, "a")) { Ok(n) => { } Err(e) => { } }
+}

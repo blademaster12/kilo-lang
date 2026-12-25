@@ -1,0 +1,34 @@
+fn main() {
+    var v0 = ""
+    var v1 = "\ta(\n)"
+    var v2 = "€\n\\\t"
+    var v3 = "ñ€(a𝄞"
+    var v4 = "()zé\na"
+    var v5 = ""
+    v4 = "zz00\(v0 + "\n\\z\t\\(\(len(v1))")\\(a\t"
+    v3 = v0[0..0]
+    var w9 = v5
+    while len(w9) > 0 {
+        w9 = w9[len(w9) - len(w9)..len(w9)]
+        v3 = v3 + "|"
+        w9 = ""
+    }
+    v1 = v5 + v3
+    v1 = v3[0..0]
+    v4 = v1[0..0]
+    print(v0 > v1)
+    v5 = v1[0..0]
+    v1 = v1 + v3
+    for x in sort([v0, v1, v2, v3, v4, v5]) { print(x) }
+    v4 = v5 + v3
+    for x in sort([v0, v1, v2, v3, v4, v5]) { print(x) }
+    v5 = v3 + v3
+    print(v0)
+    v4 = v4[(0 - 1)..-2 + 0]
+    print(v0)
+    print(v1)
+    print(v2)
+    print(v3)
+    print(v4)
+    print(v5)
+}

@@ -1,0 +1,44 @@
+use io
+fn chk(r: Result[Int]) -> Bool {
+    match r { Ok(n) => { return true } Err(e) => { return false } }
+}
+fn cnt(r: Result[Int]) -> Int {
+    match r { Ok(n) => { return n } Err(e) => { return 0 } }
+}
+fn sig(ctx: Ctx, r: Result[Int]) -> Result[Int] {
+    match r { Ok(n) => { return write_line(ctx, "sig") } Err(e) => { return Err(e) } }
+}
+fn wr(ctx: Ctx, k: Int) -> Result[Int] {
+    return write_line(ctx, text(k))
+}
+fn main(ctx: Ctx) {
+    let body = fn(p1: Bool, p2: Bool, p3: Bool, mb: Maybe[Int], xs: List[Int], nn: Int) -> Result[Int] {
+        var a: Result[Int] = Err("ini")
+        var b: Result[Int] = Ok(0)
+        var g = 0
+        if p3 {
+            let q2 = b?
+            b = Ok(0)
+        } else {
+            if chk(a) { g = g + 1 }
+            a = b
+            g = g + cnt(a)
+        }
+        var i1 = 0
+        while chk(b) and i1 < 2 {
+            b = write_line(ctx, "s2")
+            i1 = i1 + 1
+        }
+        if p2 {
+            g = g + cnt(b)
+            b = write_line(ctx, "s3")
+        } else {
+            b = Err("x")
+            a = Err("x")
+        }
+        match write_line(ctx, "v \(a)") { Ok(n) => { } Err(e) => { } }
+        match b { Ok(n) => { } Err(e) => { } }
+        return Ok(g)
+    }
+    match body(true, false, true, Some(1), [1, 2], 2) { Ok(k) => { } Err(e) => { } }
+}

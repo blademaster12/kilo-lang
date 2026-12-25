@@ -1,0 +1,30 @@
+use io
+
+fn say(ctx: Ctx, s: Text) -> Result[Int] {
+    return write_line(ctx, s)
+}
+
+fn bucle(ctx: Ctx, n: Int) -> Result[Int] {
+    let m = read_line(ctx)?
+    match m {
+        Some(l) => {
+            let w = say(ctx, "\(n): \(l) (\(len(l)))")?
+            return bucle(ctx, n + 1)
+        }
+        None => { return Ok(n) }
+    }
+}
+
+fn aviso(ctx: Ctx, s: Text) {
+    match say(ctx, s) {
+        Ok(n) => { }
+        Err(e) => { }
+    }
+}
+
+fn main(ctx: Ctx) {
+    match bucle(ctx, 1) {
+        Ok(n) => { aviso(ctx, "fin tras \(n - 1) líneas") }
+        Err(e) => { aviso(ctx, e) }
+    }
+}

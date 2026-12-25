@@ -1,0 +1,12 @@
+enum J { N(Int), A(List[J]) }
+fn depth(j: J) -> Int {
+    match j {
+        N(_) => { return 1 }
+        A(xs) => { return 1 + fold(xs, 0, fn(a: Int, x: J) -> Int { return a + depth(x) }) }
+    }
+}
+fn main() {
+    var xs: List[J] = [N(1)]
+    xs = push(xs, A(xs))
+    print(depth(A(xs)))
+}

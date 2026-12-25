@@ -1,0 +1,11 @@
+fn main() {
+    var prev = ""
+    let s = "abc"
+    var cur = s[0..0]
+    if cur < prev {
+        print("menor")
+    }
+    prev = s[1..3]
+    cur = prev[2..2]
+    print(cur)
+}

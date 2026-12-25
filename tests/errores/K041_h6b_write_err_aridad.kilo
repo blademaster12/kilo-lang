@@ -1,0 +1,4 @@
+use io
+fn main(ctx: Ctx) {
+    let r = write_err(ctx)
+}

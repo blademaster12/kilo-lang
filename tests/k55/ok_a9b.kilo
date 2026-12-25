@@ -1,0 +1,8 @@
+use io
+fn main(ctx: Ctx) {
+    let rs = [write_line(ctx, "a"), write_line(ctx, "b")]
+    let s = sort_by(rs, fn(a: Result[Int], b: Result[Int]) -> Bool {
+        match a { Ok(q) => { return true } Err(e) => { return false } }
+    })
+    match write_line(ctx, "\(len(s))") { Ok(q) => { } Err(e) => { } }
+}

@@ -1,0 +1,10 @@
+struct S { id: Int, kids: List[S] }
+fn last(xs: List[S]) -> List[S] {
+    if len(xs) == 0 { return push(xs, S { id: 0, kids: [] }) }
+    return push(xs, S { id: xs[len(xs) - 1].id + 1, kids: [] })
+}
+fn main() {
+    var xs: List[S] = []
+    for i in 0..80000 { xs = last(xs) }
+    print(len(xs), xs[79999].id)
+}

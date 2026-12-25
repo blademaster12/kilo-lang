@@ -1,0 +1,66 @@
+pure fn p(x: Int) -> Int {
+    return x
+}
+
+fn f(x: Int) -> Int {
+    print("f", x)
+    return x + 1
+}
+
+fn dos[T](a: T, b: T) -> List[T] {
+    return [a, b]
+}
+
+fn par[T](a: Maybe[T], b: List[T], c: Result[T]) -> List[T] {
+    match a {
+        Some(v) => {
+            return push(b, v)
+        }
+        None => {
+            return b
+        }
+    }
+}
+
+fn ap(xs: List[fn(Int) -> Int]) -> Int {
+    return fold(xs, 0, fn(a: Int, g: fn(Int) -> Int) -> Int { return a + g(1) })
+}
+
+fn ok(x: Int) -> Result[Int] {
+    print("ok", x)
+    return Ok(x)
+}
+
+fn id[T](x: T) -> T {
+    return x
+}
+
+fn main() {
+    let a = [[p], [f]]
+    let b = [[f], [p]]
+    print(ap(a[1]), ap(b[0]), ap(a[0]))
+    let c = {1: [p], 2: [f]}
+    let d = {1: [f], 2: [p]}
+    print(len(c), len(d))
+    print(
+        [[], [1]],
+        [None, Some(2)],
+        [Err("x"), ok(3), Ok(4)],
+        [[None], [], [Some(1)]],
+        {1: [], 2: ["a"]},
+        {1: None, 2: Some({3: []}), 3: Some({3: [4]})},
+    )
+    print(
+        ap(dos([p], [f])[1]),
+        ap(dos([f], [p])[1]),
+        dos([], [1]),
+        dos([1], []),
+        dos(None, Some("z")),
+    )
+    print(par(None, [], Ok(2)), par(Some(1), [], Err("x")), par(None, [], ok(1)))
+    let g = fold([1, 2], p, fn(ac: fn(Int) -> Int, x: Int) -> fn(Int) -> Int { return f })
+    print(g(5))
+    let h = [id, p]
+    let h2 = [p, id]
+    print(h[0](9), h2[1](8), len([id, f]))
+}

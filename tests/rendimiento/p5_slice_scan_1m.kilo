@@ -1,0 +1,24 @@
+fn main() {
+    var s = "ab"
+    var k = 0
+    while k < 19 {
+        s = s + s
+        k = k + 1
+    }
+    let n = len(s)
+    var as_ = 0
+    var i = 0
+    while i < n {
+        if s[i..i + 1] == "a" {
+            as_ = as_ + 1
+        }
+        i = i + 1
+    }
+    var chunks = 0
+    var j = 0
+    while j + 1000 <= n {
+        chunks = chunks + len(s[j..j + 1000])
+        j = j + 1000
+    }
+    print(n, as_, chunks)
+}

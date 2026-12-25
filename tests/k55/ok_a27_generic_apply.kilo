@@ -1,0 +1,8 @@
+use io
+fn ap[T, U](x: T, f: fn(T) -> U) -> U { return f(x) }
+fn main(ctx: Ctx) {
+    let n = ap(write_line(ctx, "a"), fn(r: Result[Int]) -> Int {
+        match r { Ok(q) => { return q } Err(e) => { return 0 } }
+    })
+    match write_line(ctx, text(n)) { Ok(q) => { } Err(e) => { } }
+}

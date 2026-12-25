@@ -1,0 +1,12 @@
+struct S { id: Int, kids: List[S] }
+fn ps(xs: List[S], v: S) -> List[S] { return push(xs, v) }
+fn bs(xs: List[S], n: Int) -> List[S] {
+    if n == 0 { return xs }
+    return bs(push(xs, S { id: n, kids: [] }), n - 1)
+}
+fn main() {
+    var xs: List[S] = []
+    for i in 0..40000 { xs = ps(xs, S { id: i, kids: [] }) }
+    print(len(xs))
+    print(len(bs([], 40000)))
+}

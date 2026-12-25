@@ -1,0 +1,6 @@
+use io
+fn main(ctx: Ctx) {
+    var r: Result[Int]
+    if true { r = write_line(ctx, "a") } else { r = write_line(ctx, "b") }
+    match r { Ok(n) => { } Err(e) => { } }
+}

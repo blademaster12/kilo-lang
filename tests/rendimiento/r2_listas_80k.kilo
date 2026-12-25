@@ -1,0 +1,22 @@
+// List y Map que pasan por literales, variantes, lambdas y condiciones con temporales
+enum E { L(List[Int]), V }
+struct Par { a: List[Int], b: Map[Text, Int] }
+fn mismo(xs: List[Int]) -> List[Int] { return xs }
+fn mas(xs: List[Int], v: Int) -> List[Int] { return push(xs, v) }
+fn main() {
+    var a: List[Int] = []
+    var b: Map[Text, Int] = {}
+    for i in 0..80000 {
+        let p = Par { a: a, b: b }
+        a = mas(p.a, i)
+        b = put(p.b, "k\(i)", i)
+        let q = Par { b: put(b, "z", i), a: push(a, i) }
+        a = q.a
+        b = q.b
+        if len(mismo(a)) > 3 { a = set(a, 0, i) }
+        while len(mismo(a)) < 0 { a = [] }
+        let f = fn(x: Int) -> Int { return x + 1 }
+        a = set(a, 1, f(a[0]))
+    }
+    print(len(a), len(b), a[0], a[1])
+}

@@ -1,0 +1,11 @@
+// m1 (arreglo 3): List con 25 niveles alrededor de un T en el cuerpo de una genérica compila con T = Int,
+// igual que el mismo let fuera de una genérica (lo escrito en el código no tiene el límite de 24 niveles).
+fn f[T](x: T) -> Int {
+    let y = [[[[[[[[[[[[[[[[[[[[[[[[[x]]]]]]]]]]]]]]]]]]]]]]]]]
+    return len(y)
+}
+fn main() {
+    print(f(1))
+    let z = [[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]
+    print(len(z))
+}

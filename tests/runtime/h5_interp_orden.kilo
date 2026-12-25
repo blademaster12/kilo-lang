@@ -1,0 +1,12 @@
+fn f(n: Int, tag: Text) -> Int {
+    print("eval", tag)
+    return n
+}
+fn main() {
+    let s = "A\(f(1, "uno")) B\(f(2, "dos")) C\(f(3, "tres")) D\(f(4, "cuatro")) E\(f(5, "cinco"))"
+    print(s)
+    let ok = "x\(f(1, "a") + f(2, "b"))y\(1 < 2 and f(7, "c") == 7)"
+    print(ok)
+    let sh = "z\(false and f(1, "no") == 1)"
+    print(sh)
+}

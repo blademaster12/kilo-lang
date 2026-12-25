@@ -1,0 +1,70 @@
+struct S { id: Int, kids: List[S], t: Text }
+fn lenp(ys: List[S], n: Int) -> Int { return len(ys) * 1000 + n }
+fn pr2(e: S, ys: List[S]) -> List[S] { return push(ys, e) }
+fn pt(t: Text, ys: List[Text]) -> List[Text] { return push(ys, t + "!") }
+fn cnt(xs: List[S]) -> Int { return len(xs) }
+fn tl(xs: List[Text], n: Int) -> List[Text] {
+    if n == 0 { return xs }
+    return tl(set(xs, 0, xs[0] + "a"), n - 1)
+}
+fn tl2(xs: List[Text], n: Int) -> List[Text] {
+    if n == 0 { return xs }
+    return tl2(pt(xs[0], set(xs, 0, "z")), n - 1)
+}
+fn mm(m: Map[Int, Text], k: Int) -> Map[Int, Text] { return mq(get(m, k), put(m, k, "nuevo")) }
+fn mq(o: Maybe[Text], m: Map[Int, Text]) -> Map[Int, Text] {
+    match o {
+        Some(t) => { return put(m, 99, t + "#") }
+        None => { return m }
+    }
+}
+fn mr(m: Map[Int, Text], k: Int) -> Map[Int, Text] { return mq(get(m, k), remove(m, k)) }
+fn after(xs: List[S]) -> Int { return lenp(push(xs, S { id: 1, kids: [], t: "q" }), len(xs)) }
+fn idx(xs: List[S]) -> Int { return xs[cnt(xs) - 1].id }
+fn el(xs: List[S]) -> List[S] { return pr2(xs[0], set(xs, 0, S { id: 50, kids: [], t: "w" })) }
+fn el2(xs: List[S]) -> List[S] { return pr2(S { id: xs[0].id, kids: xs[0].kids, t: xs[0].t + "c" }, set(xs, 0, S { id: 51, kids: xs[1].kids, t: "w" })) }
+fn ki(xs: List[S]) -> List[S] { return push(xs, S { id: len(xs[0].kids), kids: xs[0].kids, t: xs[len(xs) - 1].t }) }
+fn sc(xs: List[S]) -> List[S] { return push(xs, S { id: 0, kids: xs, t: "alias" }) }
+fn cond(xs: List[S], b: Bool) -> List[S] { return push(xs, S { id: pick(b and len(xs) > 1, xs[1].id), kids: [], t: "c" }) }
+fn pick(b: Bool, n: Int) -> Int {
+    if b { return n }
+    return 0 - 1
+}
+fn main() {
+    var xs: List[S] = []
+    xs = push(xs, S { id: 1, kids: [], t: "a" })
+    xs = push(xs, S { id: 2, kids: xs, t: "b" })
+    print(after(xs), len(xs))
+    print(idx(xs))
+    let ys = el(xs)
+    print(len(ys), ys[0].id, ys[2].t, xs[0].t)
+    let zs = el2(ys)
+    print(len(zs), zs[0].id, zs[3].t, ys[0].id)
+    let ws = ki(zs)
+    print(len(ws), ws[4].id, ws[4].t, len(zs))
+    let vs = sc(ws)
+    print(len(vs), len(vs[5].kids), len(ws))
+    print(len(cond(vs, true)), len(cond(vs, false)))
+    var ts: List[Text] = ["x", "y"]
+    ts = tl(ts, 5)
+    print(ts)
+    ts = tl2(ts, 3)
+    print(ts)
+    var m: Map[Int, Text] = {1: "uno", 2: "dos"}
+    m = mm(m, 1)
+    print(m)
+    m = mr(m, 2)
+    print(m)
+    var q: List[List[Int]] = [[1, 2], [3]]
+    q = set(q, 0, push(q[0], len(q)))
+    q = push(q, q[1])
+    q = set(q, 1, set(q[1], 0, q[0][1] + q[2][0]))
+    print(q)
+    let p = push(q, q[0])
+    print(p, q)
+    var n: List[Int] = [5, 6, 7]
+    let r = set(n, 0, n[2] + len(n))
+    print(r, n)
+    n = r
+    print(set(n, 1, n[0]))
+}

@@ -1,0 +1,102 @@
+// H1: patrones de compartición; se ejecuta también con ASan+UBSan y comprobación de fugas (k_live == 0).
+struct Persona {
+    nombre: Text
+    tags: List[Text]
+    jefe: Maybe[Text]
+}
+fn etiqueta(p: Persona, extra: Text) -> Text {
+    return p.nombre + "/" + extra
+}
+fn mismo(t: Text) -> Text {
+    return t
+}
+fn primero(xs: List[Text]) -> Maybe[Text] {
+    return get(xs, 0)
+}
+fn intento(n: Int) -> Result[Text] {
+    if n < 0 {
+        return Err("negativo: " + text(n))
+    }
+    return Ok("ok " + text(n))
+}
+fn main() {
+    // concatenación en el sitio y prefijos compartidos
+    let a = "ho" + "la"
+    let b = a + "!"
+    let c = a + "?"
+    print(a, b, c)
+    var t = ""
+    for i in 0..1000 {
+        t = t + "x"
+    }
+    let u = t
+    t = t + "fin"
+    print(len(t), len(u))
+    // listas compartidas: push/set no cambian el original
+    var xs = ["uno", "dos"]
+    let ys = xs
+    xs = push(xs, "tres")
+    let zs = push(ys, "otro")
+    xs = set(xs, 0, "UNO")
+    print(xs, ys, zs)
+    // set sobre lista única: en el sitio; sobre compartida: copia
+    var w = ["a", "b", "c"]
+    for i in 0..3 {
+        w = set(w, i, w[i] + w[i])
+    }
+    let w2 = w
+    w = set(w, 0, "z")
+    print(w, w2)
+    // recorrer una lista mientras se reasigna la variable
+    var q = ["p", "q"]
+    for e in q {
+        q = push(q, e + "2")
+        q = set(q, 0, "cambiado")
+    }
+    print(q)
+    // match: el sujeto sigue vivo aunque la variable cambie
+    var m: Maybe[Text] = Some("valor" + "!")
+    match m {
+        Some(v) => {
+            m = None
+            print("dentro:", v, m)
+        }
+        None => {
+            print("no")
+        }
+    }
+    // structs con textos, Maybe, Result
+    let p = Persona{nombre: "Ana" + "", tags: ["x" + "1", "y"], jefe: Some("Eva" + "")}
+    var gente: List[Persona] = []
+    for i in 0..5 {
+        gente = push(gente, Persona{nombre: p.nombre + text(i), tags: push(p.tags, text(i)), jefe: p.jefe})
+    }
+    print(gente[4], etiqueta(gente[2], mismo("z")))
+    print(primero(gente[1].tags), primero([]), intento(3), intento(-2))
+    match intento(-7) {
+        Ok(v) => {
+            print(v)
+        }
+        Err(e) => {
+            print("error:", e)
+        }
+    }
+    // text() de valores compuestos y listas anidadas
+    var nn: List[List[Text]] = []
+    for i in 0..3 {
+        nn = push(nn, [text(i), "k"])
+    }
+    let s = text(nn)
+    print(s, len(s))
+    // retorno temprano dentro de bucles (cleanup en return/break)
+    print(busca(["a", "bb", "ccc"], 2))
+}
+fn busca(xs: List[Text], n: Int) -> Text {
+    for x in xs {
+        let y = x + "#"
+        if len(x) == n {
+            return y
+        }
+    }
+    return "nada"
+}

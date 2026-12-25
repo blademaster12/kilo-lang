@@ -1,0 +1,14 @@
+enum E {
+    A(Int)
+    B
+}
+fn main() {
+    match A(1) {
+        A(x) => {
+            print(x)
+        }
+        Some(y) => {
+            print(y)
+        }
+    }
+}

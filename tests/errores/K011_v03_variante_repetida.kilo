@@ -1,0 +1,8 @@
+enum E {
+    A
+}
+enum F {
+    A
+}
+fn main() {
+}

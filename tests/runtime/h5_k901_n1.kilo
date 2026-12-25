@@ -1,0 +1,6 @@
+fn cut(s: Text, a: Int, b: Int) -> Text {
+    return s[a..b]
+}
+fn main() {
+    print(cut("", 0, 0))
+}

@@ -1,0 +1,2 @@
+use io
+fn main(ctx: Ctx) { let c = Ctx { h: 15 } }

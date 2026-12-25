@@ -1,0 +1,7 @@
+struct S { id: Int, kids: List[S] }
+fn add(xs: List[S]) -> List[S] { return push(xs, S { id: len(xs), kids: [] }) }
+fn main() {
+    var xs: List[S] = []
+    for i in 0..80000 { xs = add(xs) }
+    print(len(xs))
+}

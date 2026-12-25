@@ -1,0 +1,35 @@
+// Funding cada 8 h -> APR anual, con decimales exactos (Dec). Los datos llegan como CSV ("símbolo,tasa por 8 h") y se
+// parten con la biblioteca de texto (split, trim, parse_dec); la versión que lee el CSV de un archivo es cli_args.kilo
+// (su CSV, ejemplos/datos/funding.csv, añade un comentario, una línea vacía y ETH).
+pure fn apr(rate8h: Dec) -> Dec {
+    return rate8h * 3.0 * 365.0
+}
+
+pure fn quien_paga(rate8h: Dec) -> Text {
+    if rate8h > 0.0 {
+        return "pagan los largos"
+    } else if rate8h < 0.0 {
+        return "pagan los cortos"
+    }
+    return "nadie paga"
+}
+
+fn linea(l: Text) -> Maybe[Text] {
+    let c = split(l, ",")
+    if len(c) != 2 {
+        return None
+    }
+    let rate = parse_dec(trim(c[1]))?
+    return Some(pad_right(trim(c[0]), 4, " ") + " APR: \(apr(rate)) -> \(quien_paga(rate))")
+}
+
+fn main() {
+    let csv = "BTC,0.0001\nMOVR, -0.01641\n"
+    for l in split(trim(csv), "\n") {
+        match linea(l) {
+            Some(t) => { print(t) }
+            None => { print("línea no válida:", l) }
+        }
+    }
+    print("0.1 + 0.2 =", 0.1 + 0.2)
+}

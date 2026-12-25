@@ -1,0 +1,6 @@
+fn g() -> Int {
+    return 1
+}
+fn main() {
+    let g = 2
+}

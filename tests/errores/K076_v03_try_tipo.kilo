@@ -1,0 +1,6 @@
+fn f() -> Maybe[Int] {
+    let x = 5?
+    return Some(x)
+}
+fn main() {
+}

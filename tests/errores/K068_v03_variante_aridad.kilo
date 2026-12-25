@@ -1,0 +1,7 @@
+enum E {
+    A(Int)
+    B
+}
+fn main() {
+    let x = A(1, 2)
+}

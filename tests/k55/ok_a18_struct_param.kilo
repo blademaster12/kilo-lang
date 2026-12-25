@@ -1,0 +1,6 @@
+use io
+struct R { r: Result[Int] }
+fn f(x: R) -> Int { return 1 }
+fn main(ctx: Ctx) {
+    match write_line(ctx, text(f(R { r: write_line(ctx, "a") }))) { Ok(n) => { } Err(e) => { } }
+}

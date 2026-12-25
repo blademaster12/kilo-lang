@@ -1,0 +1,3 @@
+use io
+pure fn f(c: Ctx) -> Int { match write_line(c, "x") { Ok(n) => { return 1 } Err(e) => { return 0 } } }
+fn main(ctx: Ctx) { }

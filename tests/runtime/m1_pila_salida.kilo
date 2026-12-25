@@ -1,0 +1,6 @@
+fn f(n: Int) -> Int { return 1 + f(n + 1) }
+fn main() {
+    print("start")
+    for i in 0..3000 { print(i) }
+    print(f(0))
+}

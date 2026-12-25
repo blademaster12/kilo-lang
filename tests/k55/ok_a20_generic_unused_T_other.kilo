@@ -1,0 +1,10 @@
+use io
+fn sz[T](xs: List[T]) -> Int { return len(xs) }
+fn first[T](a: T, b: T) -> T { return a }
+fn main(ctx: Ctx) {
+    let rs = [write_line(ctx, "a")]
+    match write_line(ctx, text(sz(rs))) { Ok(n) => { } Err(e) => { } }
+    match rs[0] { Ok(n) => { } Err(e) => { } }
+    let k = first(1, 2)
+    match write_line(ctx, text(k)) { Ok(n) => { } Err(e) => { } }
+}

@@ -1,0 +1,32 @@
+use io
+
+fn say(ctx: Ctx, s: Text) {
+    match write_line(ctx, s) {
+        Ok(n) => { }
+        Err(e) => { }
+    }
+}
+
+fn main(ctx: Ctx) {
+    var errores = 0
+    match read_line(ctx) {
+        Ok(m) => { say(ctx, "leyó algo") }
+        Err(e) => { errores = errores + 1
+            say(ctx, e) }
+    }
+    match read_file(ctx, "x.txt") {
+        Ok(t) => { say(ctx, "leyó archivo") }
+        Err(e) => { errores = errores + 1
+            say(ctx, e) }
+    }
+    match write_file(ctx, "x.txt", "dato") {
+        Ok(n) => { say(ctx, "escribió archivo") }
+        Err(e) => { errores = errores + 1
+            say(ctx, e) }
+    }
+    match write(ctx, "sin salto") {
+        Ok(n) => { say(ctx, " <- \(n) bytes") }
+        Err(e) => { say(ctx, e) }
+    }
+    say(ctx, "errores: \(errores)")
+}

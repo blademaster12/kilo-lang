@@ -1,0 +1,13 @@
+struct P {
+    a: Int
+    b: Int
+}
+fn f(n: Int) -> Int {
+    print("eval", n)
+    return n
+}
+fn main() {
+    let p = P{b: f(1), a: f(2)}
+    print(p)
+    print(f(3) + f(4), [f(5), f(6)])
+}

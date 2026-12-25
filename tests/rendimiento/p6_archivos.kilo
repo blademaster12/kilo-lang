@@ -1,0 +1,42 @@
+use io
+
+fn main(ctx: Ctx) {
+    var base = "0123456789abcdef"
+    var k = 0
+    while k < 12 {
+        base = base + base
+        k = k + 1
+    }
+    var suma = 0
+    var i = 0
+    while i < 400 {
+        let nombre = "f\(i % 50).txt"
+        match write_file(ctx, nombre, base + "\(i)") {
+            Ok(n) => { suma = suma + n }
+            Err(e) => { return }
+        }
+        match read_file(ctx, nombre) {
+            Ok(t) => { suma = suma + len(t) }
+            Err(e) => { return }
+        }
+        i = i + 1
+    }
+    var grande = base
+    var j = 0
+    while j < 8 {
+        grande = grande + grande
+        j = j + 1
+    }
+    match write_file(ctx, "grande.bin", grande) {
+        Ok(n) => { suma = suma + n }
+        Err(e) => { return }
+    }
+    match read_file(ctx, "grande.bin") {
+        Ok(t) => { suma = suma + len(t) }
+        Err(e) => { return }
+    }
+    match write_line(ctx, "suma \(suma)") {
+        Ok(n) => { }
+        Err(e) => { }
+    }
+}

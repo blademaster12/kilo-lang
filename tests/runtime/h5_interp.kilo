@@ -1,0 +1,18 @@
+struct P { a: Int, b: Text }
+enum E { A(Int), B }
+fn dob(x: Int) -> Int { return x * 2 }
+fn main() {
+    let x = 5
+    let d = 1.50
+    let s = "héllo"
+    let t = true
+    print("a\n\(x)b \(x + 1) \(d) \(t) \(s)")
+    print("\([1, 2]) \(P { a: 1, b: "q" }) \(A(3)) \(B) \(Some(2)) \(len(s))")
+    print("anidado: \("in\(x)ner \(dob(dob(x)))")!")
+    print("barra: \\(x) y \\\(x)")
+    print("\(x)\(x)\(x)" + "|" + "\("")" + "|")
+    let m = {"k": 1}
+    print("map \(m) fn \(dob)")
+    print("comillas: \("\"q\"") \(["a\"b"])")
+    print("sin nada: \(s)", "\(s)" == s)
+}

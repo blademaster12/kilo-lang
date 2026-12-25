@@ -1,0 +1,6 @@
+fn main() {
+    let m = {1: 2}
+    for k in m {
+        print(k)
+    }
+}

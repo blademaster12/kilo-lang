@@ -1,0 +1,17 @@
+fn main() {
+    var n = 0
+    var tot = 0
+    var seguir = true
+    while seguir {
+        match read_line() {
+            Some(l) => {
+                n = n + 1
+                tot = tot + len(l)
+            }
+            None => {
+                seguir = false
+            }
+        }
+    }
+    print(n, tot)
+}

@@ -1,0 +1,61 @@
+// Structs, listas, Maybe/Result, match y decimales exactos
+struct Posicion {
+    moneda: Text
+    cantidad: Dec
+    precio: Dec
+}
+
+pure fn valor(p: Posicion) -> Dec {
+    return p.cantidad * p.precio
+}
+
+pure fn buscar(ps: List[Posicion], moneda: Text) -> Maybe[Posicion] {
+    for p in ps {
+        if p.moneda == moneda {
+            return Some(p)
+        }
+    }
+    return None
+}
+
+pure fn retirar(saldo: Dec, cantidad: Dec) -> Result[Dec] {
+    if cantidad > saldo {
+        return Err("saldo insuficiente")
+    }
+    return Ok(saldo - cantidad)
+}
+
+fn main() {
+    var cartera: List[Posicion] = []
+    cartera = push(cartera, Posicion{moneda: "BTC", cantidad: 0.5, precio: 97000.25})
+    cartera = push(cartera, Posicion{moneda: "ETH", cantidad: 2.0, precio: 3500.1})
+    var total = 0.0
+    for p in cartera {
+        total = total + valor(p)
+    }
+    print("valor total:", total, "| posiciones:", len(cartera))
+    match buscar(cartera, "SOL") {
+        Some(p) => {
+            print("SOL:", p)
+        }
+        None => {
+            print("SOL: no está en la cartera")
+        }
+    }
+    match retirar(100.0, 150.0) {
+        Ok(resto) => {
+            print("quedan", resto)
+        }
+        Err(motivo) => {
+            print("no se pudo retirar:", motivo)
+        }
+    }
+    print("redondeo bancario:", round(2.5, 0), round(3.5, 0), round(-2.5, 0), round(1.23456, 2))
+    print("lista:", [1, 2, 3], "texto:", "hola" + " " + "mundo", get([10, 20], 5))
+    print("1/3 =", 1.0 / 3.0, "| 10/3 entero =", 10 / 3)
+    // informe con la biblioteca de texto: columnas alineadas, decimales fijos y una lista unida
+    for p in cartera {
+        print(pad_right(p.moneda, 5, " ") + pad_left(fmt_dec(p.cantidad, 4), 10, " ") + pad_left(fmt_dec(valor(p), 2), 14, " "))
+    }
+    print(join(map(cartera, fn(p: Posicion) -> Text { return lower(p.moneda) }), " + "), "=", fmt_dec(total, 1))
+}

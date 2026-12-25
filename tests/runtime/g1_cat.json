@@ -1,0 +1,16 @@
+{
+ "code": 0,
+ "stderr": "",
+ "stdout_len": 3000000,
+ "stdout_sha": "a012ba5bac0b973be50bc5fd0eb8daa28cc67e0f02247f80d4f6146d808e9820",
+ "run_flags": [
+  "--mem-limit=64"
+ ],
+ "no_sanitize": true,
+ "stdin_rep": [
+  [
+   "ab\n",
+   1000000
+  ]
+ ]
+}

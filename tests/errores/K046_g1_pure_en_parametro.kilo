@@ -1,0 +1,4 @@
+// contravarianza: quien reciba `k` como fn(fn) la llamaría con una impura
+fn a(k: fn(fn(Int) -> Int) -> Int) -> Int { return 1 }
+fn b(k: fn(pure fn(Int) -> Int) -> Int) -> Int { return a(k) }
+fn main() { }

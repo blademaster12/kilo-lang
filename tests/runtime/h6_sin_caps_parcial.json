@@ -1,0 +1,1 @@
+{"code": 0, "stderr": "", "stdout": "K090: capacidad denegada: el programa no recibió --allow read\nK090: capacidad denegada: el programa no recibió --allow read:DIR\nK090: capacidad denegada: el programa no recibió --allow write:DIR\nsin salto <- 9 bytes\nerrores: 3\n", "run_flags": ["--allow", "write"]}

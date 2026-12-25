@@ -1,0 +1,6 @@
+pure fn infinito(n: Int) -> Int {
+    return infinito(n + 1) + 1
+}
+fn main() {
+    print(infinito(0))
+}

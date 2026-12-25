@@ -1,0 +1,5 @@
+fn main() {
+    var a = ""
+    print("abc"[3..3] > a)
+    a = "q"
+}

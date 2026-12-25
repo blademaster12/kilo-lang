@@ -1,0 +1,12 @@
+{
+ "code": 0,
+ "stderr": "",
+ "stdout": "10000000 0\n",
+ "no_sanitize": true,
+ "stdin_rep": [
+  [
+   "\n",
+   10000000
+  ]
+ ]
+}

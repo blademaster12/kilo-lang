@@ -1,0 +1,8 @@
+fn cut(s: Text, a: Int, b: Int) -> Text {
+    return s[a..b]
+}
+fn main() {
+    var v = ""
+    v = cut(v, 0, 0)
+    print(v)
+}

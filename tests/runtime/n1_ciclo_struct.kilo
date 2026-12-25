@@ -1,0 +1,7 @@
+struct S { id: Int, kids: List[S] }
+fn main() {
+    var xs: List[S] = []
+    xs = push(xs, S { id: 1, kids: [] })
+    xs = push(xs, S { id: 2, kids: xs })
+    print(len(xs))
+}

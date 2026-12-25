@@ -1,0 +1,4 @@
+fn main() {
+    var m = {"a": 1}
+    m = put(m, "b", "dos")
+}

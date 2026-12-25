@@ -1,0 +1,54 @@
+fn main() {
+    var v0 = "\taé€ññ"
+    var v1 = "\n"
+    var v2 = "0z "
+    var v3 = ""
+    var v4 = "(ñ"
+    var v5 = ""
+    v4 = "𝄞)€\(v0)z \"\(v3 < v0)"
+    v5 = "\(v2 + "éa0(\(len(v3))")a\\(\\"
+    v2 = v3[0..0]
+    print(v3)
+    v2 = v0 + v1
+    v2 = v0[1..4]
+    v0 = "𝄞ñ\\ñ0 \(v4)\\(\t(\\(b\(v4 < v4)"
+    print(v1 > v5)
+    v0 = "\t\n\(v2 + "bb€)b\"\(len(v3))")\"𝄞 )\tz"
+    v2 = v1[1..1]
+    v4 = v0[22..22]
+    print(v3 >= v2)
+    v0 = v0 + v5
+    v4 = v0[14..33]
+    print(v4)
+    v3 = "𝄞é€\(v3)𝄞\(v1 < v3)"
+    v1 = v2 + v4
+    print(v0 >= v4)
+    v3 = v5[3..3]
+    v3 = v3 + v0
+    v5 = v2 + v5
+    print(v0)
+    print(v5 < v4)
+    v1 = "\nbb\nañ\(v1) z\n\(v1 < v1)"
+    v2 = v4 + v2
+    v1 = v0[21..26]
+    v5 = v1[1..3]
+    v1 = v0[11..29]
+    v2 = "zz€ñ\(v3)zaéñbb\(v5 < v3)"
+    v5 = v2 + v5
+    v2 = v2[2..41]
+    print(v2 > v2)
+    for x in sort([v0, v1, v2, v3, v4, v5]) { print(x) }
+    v3 = v5 + v2
+    v1 = v0 + v3
+    v2 = v0 + v3
+    v5 = v2 + v0
+    v1 = v4[17..19]
+    v3 = v2 + v1
+    v3 = v5[24..76]
+    print(v0)
+    print(v1)
+    print(v2)
+    print(v3)
+    print(v4)
+    print(v5)
+}

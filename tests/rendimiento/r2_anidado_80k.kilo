@@ -1,0 +1,16 @@
+// campo de un campo, campo del resultado de una llamada y campos leídos junto a la cesión
+struct Dentro { m: Map[Int, Int], xs: List[Int] }
+struct Fuera { d: Dentro, nombre: Text, n: Int }
+fn igual(f: Fuera) -> Fuera { return f }
+fn con(f: Fuera, largo: Int) -> Fuera { return Fuera { d: Dentro { m: put(f.d.m, largo, largo), xs: f.d.xs }, nombre: f.nombre, n: f.n + 1 } }
+fn main() {
+    var f = Fuera { d: Dentro { m: {}, xs: [] }, nombre: "x" + "y", n: 0 }
+    for i in 0..80000 {
+        f = Fuera { d: Dentro { m: put(f.d.m, i, i), xs: push(f.d.xs, i) }, nombre: f.nombre, n: f.n + 1 }
+        f = Fuera { d: Dentro { m: f.d.m, xs: push(f.d.xs, 0 - i) }, nombre: f.nombre, n: f.n + 1 }
+        f = con(f, len(f.d.m))
+        f = Fuera { d: igual(f).d, nombre: "x" + "z", n: i }
+        if len(igual(f).d.xs) > 0 { f = Fuera { d: Dentro { m: remove(f.d.m, i - 5), xs: f.d.xs }, nombre: f.nombre, n: f.n + 1 } }
+    }
+    print(f.n, len(f.d.m), len(f.d.xs), f.nombre)
+}

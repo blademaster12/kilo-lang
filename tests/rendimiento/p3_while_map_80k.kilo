@@ -1,0 +1,15 @@
+// bucle while con helper sobre Map[Int, List[S]] y lista que se lee en la siguiente iteración (no se cede)
+struct S { id: Int, kids: List[S] }
+fn pm(m: Map[Int, S], k: Int, v: S) -> Map[Int, S] { return put(m, k, v) }
+fn ps(xs: List[S], v: S) -> List[S] { return push(xs, v) }
+fn main() {
+    var m: Map[Int, S] = {}
+    var xs: List[S] = []
+    var i = 0
+    while i < 80000 {
+        m = pm(m, i, S { id: i, kids: [] })
+        xs = ps(xs, S { id: len(m), kids: [] })
+        i = i + 1
+    }
+    print(len(m), len(xs))
+}

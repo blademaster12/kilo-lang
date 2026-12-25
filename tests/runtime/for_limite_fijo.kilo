@@ -1,0 +1,13 @@
+fn main() {
+    var n = 3
+    var vueltas = 0
+    for i in 0..n {
+        n = n + 1
+        vueltas = vueltas + 1
+    }
+    var xs = [1, 2]
+    for x in xs {
+        xs = push(xs, x)
+    }
+    print(vueltas, n, xs)
+}

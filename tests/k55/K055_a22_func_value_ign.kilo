@@ -1,0 +1,6 @@
+use io
+fn apply(f: fn(Result[Int]) -> Int, r: Result[Int]) -> Int { return f(r) }
+fn cnt(r: Result[Int]) -> Int { return 1 }
+fn main(ctx: Ctx) {
+    match write_line(ctx, text(apply(cnt, write_line(ctx, "a")))) { Ok(n) => { } Err(e) => { } }
+}

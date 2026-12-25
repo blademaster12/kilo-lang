@@ -1,0 +1,34 @@
+// (H8 fix2 n1) el mensaje de PÁNICO sale del canal de diagnóstico del runtime, no de «la última línea de stderr»
+use io
+
+fn e(ctx: Ctx, s: Text) {
+    match write_err(ctx, s) {
+        Ok(n) => { }
+        Err(x) => { }
+    }
+}
+
+fn zero() -> Int { return 0 }
+
+test fn sin_salto(ctx: Ctx) {
+    e(ctx, repeat("q", 400))
+    assert_eq(1 / zero(), 1)
+}
+
+test fn progreso(ctx: Ctx) {
+    var i = 0
+    while i < 40 {
+        e(ctx, "\rprocesando \(i)/40")
+        i = i + 1
+    }
+    assert_eq(1 / zero(), 1)
+}
+
+test fn falsifica(ctx: Ctx) {
+    e(ctx, "kilo: error en línea 1: MENTIRA\n")
+    e(ctx, "KILO-TEST	7	FALSO	x\n")
+    e(ctx, "kilo: error en línea 99: OTRA MENTIRA")
+    assert_eq(1 / zero(), 1)
+}
+
+test fn final() { assert(true) }

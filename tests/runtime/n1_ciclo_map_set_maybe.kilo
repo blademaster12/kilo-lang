@@ -1,0 +1,30 @@
+struct SM { id: Int, m: Map[Int, SM] }
+struct S { id: Int, kids: List[S] }
+struct W { xs: List[Maybe[W]] }
+enum J { N(Int), A(List[J]), M(Map[Int, J]) }
+fn putj(m: Map[Int, J], k: Int) -> Map[Int, J] { return put(m, k, M(m)) }
+fn main() {
+    var m: Map[Int, SM] = {}
+    m = put(m, 1, SM { id: 1, m: m })
+    m = put(m, 2, SM { id: 2, m: m })
+    let m2 = put(m, 3, SM { id: 3, m: m })
+    m = remove(m, 1)
+    var mj: Map[Int, J] = {}
+    mj = put(mj, 1, M(mj))
+    mj = putj(mj, 2)
+    mj = put(mj, 3, A([M(mj)]))
+    var fm: Map[Int, fn(Int) -> Int] = {}
+    let snap = fm
+    fm = put(fm, 1, fn(x: Int) -> Int { return x + len(snap) })
+    let snap2 = fm
+    fm = put(fm, 2, fn(x: Int) -> Int { return x + len(snap2) })
+    var xs: List[S] = [S { id: 1, kids: [] }]
+    xs = set(xs, 0, S { id: 2, kids: xs })
+    xs = push(xs, S { id: 3, kids: xs })
+    var ws: List[Maybe[W]] = []
+    ws = push(ws, Some(W { xs: ws }))
+    ws = push(ws, Some(W { xs: ws }))
+    ws = set(ws, 0, Some(W { xs: ws }))
+    let ys = filter(xs, fn(s: S) -> Bool { return s.id > 0 })
+    print(len(m), len(m2), len(mj), len(fm), len(xs), len(ws), len(ys))
+}

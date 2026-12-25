@@ -1,0 +1,1 @@
+{"code":0,"stderr":"","stdout":"Some(-9223372036854775808) None None None None\nSome(-0.000000000001) None None None None\n12.5true 3 comillas \"x\" [Some(\"a\\nb\")]\n"}

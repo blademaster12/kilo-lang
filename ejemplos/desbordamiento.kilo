@@ -1,0 +1,18 @@
+pure fn fib(n: Int) -> Int {
+    if n == 0 {
+        return 0
+    }
+    var a = 0
+    var b = 1
+    for i in 1..n {
+        let siguiente = a + b
+        a = b
+        b = siguiente
+    }
+    return b
+}
+
+fn main() {
+    print("fib 93 no cabe en 64 bits; Kilo para en vez de dar basura:")
+    print(fib(93))
+}

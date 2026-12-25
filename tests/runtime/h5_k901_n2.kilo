@@ -1,0 +1,8 @@
+fn cut(s: Text, a: Int, b: Int) -> Text {
+    return s[a..b]
+}
+fn main() {
+    let e = ""
+    print(cut(e, 0, 0))
+    print(cut("abc", 1, 2))
+}

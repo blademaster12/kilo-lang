@@ -1,0 +1,6 @@
+fn main() {
+    let s = "x€y"
+    print(s[0..1], s[1..4], s[4..5])
+    let k = 2
+    print(s[k..5])
+}

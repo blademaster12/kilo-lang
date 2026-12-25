@@ -1,0 +1,12 @@
+use io
+fn lp(ctx: Ctx, r: Result[Int], n: Int) -> Int {
+    match r {
+        Ok(q) => { }
+        Err(e) => { return 0 - 1 }
+    }
+    if n == 0 { return 0 }
+    return lp(ctx, write_line(ctx, "x"), n - 1)
+}
+fn main(ctx: Ctx) {
+    match write_line(ctx, text(lp(ctx, Ok(0), 3))) { Ok(n) => { } Err(e) => { } }
+}

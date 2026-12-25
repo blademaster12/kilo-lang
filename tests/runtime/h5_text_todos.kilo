@@ -1,0 +1,18 @@
+struct P { n: Int, t: Text }
+enum E { A(Int, Text), B }
+fn dob(x: Int) -> Int { return x * 2 }
+fn main() {
+    let r: Result[Int] = Ok(3)
+    let q: Result[Text] = Err("mal \"hecho\"")
+    let m: Maybe[Text] = Some("é\n")
+    let n: Maybe[Int] = None
+    let xs = [P { n: 1, t: "a" }, P { n: 2, t: "b\tc" }]
+    let mp = {"x": [1, 2], "y": []}
+    let nested: List[List[Text]] = [["a"], [], ["b", "c"]]
+    print(text(1), text(-2), text(1.50), text(0.000000000001), text(true), text("tal cual\n"))
+    print(text(r), text(q), text(m), text(n))
+    print(text(xs), text(A(4, "z")), text(B), text(nested))
+    print(text(mp), text(dob), text(fn(a: Int, b: Text) -> Bool { return true }))
+    print("\(1)|\(1.50)|\(true)|\(r)|\(q)|\(m)|\(n)|\(xs)|\(A(4, "z"))|\(mp)|\(nested)")
+    print(len(text(xs)), text(text(xs)) == "'" + text(xs) + "'")
+}

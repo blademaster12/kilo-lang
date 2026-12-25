@@ -1,0 +1,7 @@
+fn g[T](x: T, n: Int) -> Int {
+    return h(fn(a: T) -> T { return x }, n)
+}
+fn h[U](y: U, n: Int) -> Int {
+    return g(fn(b: U, c: U) -> U { return y }, n)
+}
+fn main() { print(g(1, 2)) }

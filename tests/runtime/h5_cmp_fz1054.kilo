@@ -1,0 +1,55 @@
+fn main() {
+    var v0 = ""
+    var v1 = "a\\𝄞("
+    var v2 = " \tb\"\"€"
+    var v3 = "𝄞)\\(\\(("
+    var v4 = ""
+    var v5 = ""
+    v1 = "\nñ ñ(\(v4) (ñ\t0\(v4 < v4)"
+    v4 = "€\tz\\)\(v0 + "𝄞az𝄞\(len(v5))")\\(z"
+    var w9 = v4
+    while len(w9) > 0 {
+        w9 = w9[len(w9) - len(w9)..len(w9)]
+        v4 = v4 + "|"
+        w9 = ""
+    }
+    v4 = "\"\n\\\\(\(v5 + "(\\(é\(len(v3))")a€"
+    v1 = v5 + v4
+    print(v0 < v2)
+    for x in sort([v0, v1, v2, v3, v4, v5]) { print(x) }
+    print(len(v4))
+    v5 = "\(v5)\\(€)(\(v2 < v5)"
+    print(v0)
+    v2 = v0 + v2
+    v5 = "\\( \\(0\n\\(\(v5 + "\(len(v4))")b\\\""
+    v1 = v1[10..13]
+    v1 = "\n\(v4 + "\(len(v1))")\\𝄞ñ("
+    v3 = v3[7..10]
+    v4 = v0 + v1
+    v5 = v2[2..8]
+    v4 = "\(v1)\(v3 < v1)"
+    v1 = v3 + v4
+    v3 = "a\(v0)b𝄞a\(v1 < v0)"
+    v3 = v2[3..5]
+    v1 = v2[2..4]
+    v1 = v3[1..2]
+    v1 = v5 + v5
+    v4 = v2 + v3
+    v4 = v5 + v2
+    var w38 = v0
+    while len(w38) > 0 {
+        w38 = w38[len(w38) - len(w38)..len(w38)]
+        v1 = v1 + "|"
+        w38 = ""
+    }
+    v1 = v1 + v3
+    v3 = v5[0..3]
+    print(v2)
+    v2 = v4 + v1
+    print(v0)
+    print(v1)
+    print(v2)
+    print(v3)
+    print(v4)
+    print(v5)
+}

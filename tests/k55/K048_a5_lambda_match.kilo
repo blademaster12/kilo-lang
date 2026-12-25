@@ -1,0 +1,11 @@
+use io
+fn main(ctx: Ctx) {
+    let rs = [write_line(ctx, "a"), write_line(ctx, "b"), read_file(ctx, "nada.txt")]
+    let ns = map(rs, fn(r: Result[Int]) -> Int {
+        match r {
+            Ok(n) => { return n }
+            Err(e) => { return 0 - 1 }
+        }
+    })
+    match write_line(ctx, text(ns)) { Ok(n) => { } Err(e) => { } }
+}

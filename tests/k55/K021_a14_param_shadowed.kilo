@@ -1,0 +1,8 @@
+use io
+fn f(ctx: Ctx, r: Result[Int]) {
+    let r = 5
+    match write_line(ctx, text(r)) { Ok(n) => { } Err(e) => { } }
+}
+fn main(ctx: Ctx) {
+    f(ctx, write_line(ctx, "x"))
+}

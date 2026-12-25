@@ -1,0 +1,9 @@
+use io
+fn main(ctx: Ctx) {
+    let rs = [write_line(ctx, "a"), write_line(ctx, "b")]
+    let n = fold(rs, 0, fn(acc: Int, r: Result[Int]) -> Int { return acc + 1 })
+    let oks = filter(rs, fn(r: Result[Int]) -> Bool {
+        match r { Ok(q) => { return true } Err(e) => { return false } }
+    })
+    match write_line(ctx, "\(n) \(len(oks))") { Ok(q) => { } Err(e) => { } }
+}

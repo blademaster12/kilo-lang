@@ -1,0 +1,5 @@
+fn f() -> Result[Int] { return Ok(1) }
+fn main() {
+    let x: Int = f()
+    print(x)
+}

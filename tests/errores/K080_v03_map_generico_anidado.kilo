@@ -1,0 +1,4 @@
+fn f[T](x: T) -> Int { let m: Map[T, Int] = {}
+ return len(m) }
+fn g[U](y: U) -> Int { return f(y) }
+fn main() { print(g(true)) }

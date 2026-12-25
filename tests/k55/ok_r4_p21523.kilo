@@ -1,0 +1,48 @@
+use io
+fn chk(r: Result[Int]) -> Bool {
+    match r { Ok(n) => { return true } Err(e) => { return false } }
+}
+fn cnt(r: Result[Int]) -> Int {
+    match r { Ok(n) => { return n } Err(e) => { return 0 } }
+}
+fn sig(ctx: Ctx, r: Result[Int]) -> Result[Int] {
+    match r { Ok(n) => { return write_line(ctx, "sig") } Err(e) => { return Err(e) } }
+}
+fn wr(ctx: Ctx, k: Int) -> Result[Int] {
+    return write_line(ctx, text(k))
+}
+fn body(ctx: Ctx, p1: Bool, p2: Bool, p3: Bool, mb: Maybe[Int], xs: List[Int], nn: Int) -> Result[Int] {
+    var a: Result[Int] = Ok(0)
+    var b: Result[Int] = Err("ini")
+    var g = 0
+    var i1 = 0
+    while chk(a) and i1 < 2 {
+        b = Ok(1 + 2)
+        i1 = i1 + 1
+    }
+    match mb {
+        Some(x2) => {
+            a = sig(ctx, a)
+            match a { Ok(n) => { } Err(e) => { } }
+            var i3 = 0
+            while chk(a) and i3 < 2 {
+                a = write_line(ctx, "s2")
+                let q4 = a?
+                a = wr(ctx, 3)
+                i3 = i3 + 1
+            }
+        }
+        None => {
+            b = Ok(1 + 2)
+        }
+    }
+    a = wr(ctx, 4)
+    g = g + cnt(a)
+    a = wr(ctx, 5)
+    match a { Ok(n) => { } Err(e) => { } }
+    if chk(b) { g = g + 1 }
+    return b
+}
+fn main(ctx: Ctx) {
+    match body(ctx, true, false, true, Some(1), [1, 2], 2) { Ok(k) => { } Err(e) => { } }
+}

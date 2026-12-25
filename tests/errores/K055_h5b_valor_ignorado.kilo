@@ -1,0 +1,3 @@
+fn main() {
+    trim(" x ")
+}

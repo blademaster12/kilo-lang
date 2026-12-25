@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: ${{ matrix.os }}, gcc ${{ matrix.gcc }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, gcc: 11 }
+          - { os: ubuntu-24.04, gcc: 13 }
+          - { os: ubuntu-24.04, gcc: 14 }
+          - { os: ubuntu-24.04-arm, gcc: 13 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Select gcc
+        run: |
+          sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-${{ matrix.gcc }} 100
+          sudo update-alternatives --set gcc /usr/bin/gcc-${{ matrix.gcc }}
+          gcc --version; python3 --version; uname -a
+      - name: Quick check
+        run: ./test.sh
+      - name: Core sections
+        run: |
+          rc=0
+          for s in examples compile_errors runtime_errors special h7_modules h8_fmt h8_test h8_readme p1_fortify; do
+            echo "::group::$s"; python3 tests/run_tests.py --only "$s" || rc=1; echo "::endgroup::"
+          done
+          exit $rc

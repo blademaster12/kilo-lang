@@ -1,0 +1,1 @@
+{"code": 0, "stdout": "f 1\nf 1\n2 2 1\n2 2\nok 3\n[[], [1]] [None, Some(2)] [Err(\"x\"), Ok(3), Ok(4)] [[None], [], [Some(1)]] {1: [], 2: [\"a\"]} {1: None, 2: Some({3: []}), 3: Some({3: [4]})}\nf 1\n2 1 [[], [1]] [[1], []] [None, Some(\"z\")]\nok 1\n[] [1] []\nf 5\n6\n9 8 2\n", "stderr": ""}

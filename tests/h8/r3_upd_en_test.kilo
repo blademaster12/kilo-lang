@@ -1,0 +1,10 @@
+test fn acumula() {
+    var xs: List[Int] = []
+    xs = push(xs, fold([1, 2], 0, fn(a: Int, n: Int) -> Int {
+        var c = [0]
+        c = push(c, n)
+        return a + c[1]
+    }))
+    assert_eq(len(xs), 1)
+    assert_eq(xs[0], 3)
+}

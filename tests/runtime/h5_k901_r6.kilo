@@ -1,0 +1,22 @@
+fn invierte(s: Text) -> Text {
+    var out = ""
+    var i = 0
+    while i < len(s) {
+        var k = 1
+        match char_len(s, i) {
+            Some(q) => { k = q }
+            None => { k = 1 }
+        }
+        out = s[i..i + k] + out
+        i = i + k
+    }
+    return out
+}
+fn trozo(s: Text, a: Int, b: Int) -> Text {
+    return s[a..b]
+}
+fn main() {
+    let a = ""
+    print(trozo(a, 0, 0))
+    print(invierte(a))
+}

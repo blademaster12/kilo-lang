@@ -1,0 +1,3 @@
+use io
+fn write(x: Int) { }
+fn main(ctx: Ctx) { }

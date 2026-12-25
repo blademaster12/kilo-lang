@@ -1,0 +1,1 @@
+{"code": 0, "stderr": "", "stdout": "truefalsefalsetruefalsetrue\ntruefalsefalsetruefalsetrue\ntrue true true true\ntrue false false true false true\ntrue false false true false true\ntrue false true false\ntrue false false true false true true true true false\ntrue false\ntrue false\ntrue false\n[1, 2, 3] [] [true, false] [\"a\", \"b\"]\ntrue\n[1, 2, 3]\n"}

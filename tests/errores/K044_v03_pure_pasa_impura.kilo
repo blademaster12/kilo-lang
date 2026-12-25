@@ -1,0 +1,5 @@
+pure fn f(xs: List[Int]) -> List[Int] {
+    return map(xs, fn(x: Int) -> Int { return x })
+}
+fn main() {
+}

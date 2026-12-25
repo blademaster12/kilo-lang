@@ -1,0 +1,7 @@
+use io
+fn main(ctx: Ctx) {
+    let rs = [write_line(ctx, "a")]
+    let k = fn(r: Result[Int]) -> Int { return 1 }
+    let n = k(write_line(ctx, "b"))
+    match write_line(ctx, text(n + len(rs))) { Ok(q) => { } Err(e) => { } }
+}

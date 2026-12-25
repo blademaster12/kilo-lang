@@ -1,0 +1,15 @@
+// recursión con acumulador: 1 000 000 de niveles. El argumento se cede y la llamada es de cola
+// (gcc -O2 la convierte en salto): ni copia O(n) por nivel ni crecimiento de la pila.
+struct S { id: Int, kids: List[S] }
+fn bs(xs: List[S], n: Int) -> List[S] {
+    if n == 0 { return xs }
+    return bs(push(xs, S { id: n, kids: [] }), n - 1)
+}
+fn bm(m: Map[Int, S], n: Int) -> Map[Int, S] {
+    if n == 0 { return m }
+    return bm(put(m, n, S { id: n, kids: [] }), n - 1)
+}
+fn main() {
+    print(len(bs([], 1000000)))
+    print(len(bm({}, 300000)))
+}

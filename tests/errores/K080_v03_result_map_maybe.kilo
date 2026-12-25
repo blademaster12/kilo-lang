@@ -1,0 +1,10 @@
+fn f[T](x: T) -> Result[Map[T, Int]] {
+    let m: Map[T, Int] = {}
+    return Ok(m)
+}
+fn main() {
+    match f(Some(1)) {
+        Ok(m) => { print(len(m)) }
+        Err(e) => { print(e) }
+    }
+}

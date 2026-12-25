@@ -1,0 +1,22 @@
+use io
+fn main(ctx: Ctx) {
+    var r: Result[Maybe[Text]] = Ok(None)
+    var n = 0
+    var seguir = true
+    while seguir {
+        r = read_line(ctx)
+        match r {
+            Ok(m) => {
+                match m {
+                    Some(l) => { n = n + 1 }
+                    None => { seguir = false }
+                }
+            }
+            Err(e) => { seguir = false }
+        }
+    }
+    match r {
+        Ok(m) => { match write_line(ctx, "\(n) líneas") { Ok(q) => { } Err(e) => { } } }
+        Err(e) => { match write_line(ctx, "error tras \(n): \(e)") { Ok(q) => { } Err(e2) => { } } }
+    }
+}

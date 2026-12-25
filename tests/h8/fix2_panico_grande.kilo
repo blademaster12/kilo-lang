@@ -1,0 +1,45 @@
+// (H8 fix2 n1) pánico tras stderr sin salto de línea: desbordamiento de pila, memoria agotada, salida truncada por el tope
+use io
+
+fn e(ctx: Ctx, s: Text) {
+    match write_err(ctx, s) {
+        Ok(n) => { }
+        Err(x) => { }
+    }
+}
+
+fn rec(n: Int) -> Int {
+    return rec(n + 1) + 1
+}
+
+fn gran(ctx: Ctx, kb: Int) {
+    let bloque = repeat("w", 1024)
+    var i = 0
+    while i < kb {
+        e(ctx, bloque)
+        i = i + 1
+    }
+}
+
+test fn pila_tras_stderr(ctx: Ctx) {
+    e(ctx, repeat("q", 400))
+    assert_eq(rec(0), 1)
+}
+
+test fn memoria_tras_stderr(ctx: Ctx) {
+    e(ctx, repeat("m", 400))
+    var t = "x"
+    while true {
+        t = t + t
+    }
+}
+
+test fn truncado_tras_3mib(ctx: Ctx) {
+    gran(ctx, 3072)
+    assert_eq(1 / (1 - 1), 1)
+}
+
+test fn truncado_assert(ctx: Ctx) {
+    gran(ctx, 3072)
+    assert_eq(1, 2)
+}

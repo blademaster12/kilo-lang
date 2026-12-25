@@ -1,0 +1,9 @@
+fn lp(xs: List[Int], n: Int, label: Text) -> List[Int] {
+    let tag = label + "x"
+    if n == 0 { return xs }
+    return lp(push(xs, n), n - 1, label)
+}
+fn main() {
+    let r = lp([], 1000000, "a")
+    print(len(r))
+}

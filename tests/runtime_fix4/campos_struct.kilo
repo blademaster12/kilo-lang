@@ -1,0 +1,70 @@
+struct S { id: Int, kids: List[S] }
+struct St { xs: List[S], m: Map[Int, Text], n: Int, t: Text, f: fn(Int) -> Int }
+fn mk() -> St { return St { xs: [], m: {}, n: 0, t: "t", f: fn(x: Int) -> Int { return x + 1 } } }
+fn step(s: St, k: Int) -> St { return St { xs: push(s.xs, S { id: k, kids: [] }), m: put(s.m, k, text(k)), n: s.n + 1, t: s.t, f: s.f } }
+fn late(s: St, k: Int) -> St { return St { xs: s.xs, m: put(s.m, k, "L"), n: s.n + len(s.m), t: s.t + "l", f: s.f } }
+fn both(s: St, k: Int) -> St { return St { xs: push(s.xs, S { id: len(s.xs), kids: s.xs }), m: s.m, n: s.n, t: s.t, f: s.f } }
+fn whole(a: List[S], s: St) -> Int { return len(a) * 100 + len(s.xs) }
+fn gw(s: St) -> Int { return whole(s.xs, s) }
+fn gw2(s: St) -> Int { return whole(push(s.xs, S { id: 1, kids: [] }), s) }
+fn pe(e: S, s: St) -> Int { return e.id * 1000 + len(s.xs) }
+fn el(s: St) -> Int { return pe(s.xs[0], St { xs: set(s.xs, 0, S { id: 77, kids: [] }), m: s.m, n: 0, t: "", f: s.f }) }
+fn ret(s: St) -> List[S] { return s.xs }
+fn rl(s: St) -> List[S] {
+    let a = s.xs
+    return push(a, S { id: s.n, kids: [] })
+}
+fn keepalive(s: St) -> Int {
+    let a = push(s.xs, S { id: 5, kids: [] })
+    return len(a) + len(s.xs)
+}
+fn calls(s: St, k: Int) -> Int { return s.f(k) + (s.f)(k + 1) }
+fn rec(s: St, n: Int) -> St {
+    if n == 0 { return s }
+    return rec(St { xs: push(s.xs, S { id: n, kids: [] }), m: remove(s.m, n), n: s.n + 1, t: s.t + "r", f: s.f }, n - 1)
+}
+fn gid[T](x: T) -> T { return x }
+fn fp(s: St) -> Text { return text(len(s.xs)) + "/" + text(len(s.m)) + "/" + text(s.n) + "/" + s.t + "/" + text(s.f(1)) }
+fn main() {
+    var st = mk()
+    for i in 0..10 { st = step(st, i) }
+    print(fp(st))
+    let snap = st
+    st = late(st, 3)
+    print(fp(st), fp(snap))
+    st = both(st, 1)
+    print(fp(st), len(st.xs[10].kids))
+    print(gw(st), gw2(st), fp(st))
+    print(el(st), st.xs[0].id)
+    print(len(ret(st)), len(rl(st)), keepalive(st), calls(st, 4))
+    let r = rec(st, 5)
+    print(fp(r), fp(st))
+    let g = gid(st)
+    print(fp(g))
+    let lst = [st, snap, mk()]
+    let mp = map(lst, fn(s: St) -> St { return step(s, 99) })
+    print(fp(mp[0]), fp(mp[1]), fp(mp[2]), fp(lst[0]))
+    let fo = fold(lst, mk(), fn(acc: St, s: St) -> St { return St { xs: push(acc.xs, S { id: len(s.xs), kids: [] }), m: acc.m, n: acc.n + s.n, t: acc.t, f: s.f } })
+    print(fp(fo))
+    let so = sort_by(lst, fn(a: St, b: St) -> Bool { return len(a.xs) < len(b.xs) })
+    print(fp(so[0]), fp(so[2]))
+    let fl = filter(lst, fn(s: St) -> Bool { return s.n > 5 })
+    print(len(fl))
+    let cap = st
+    let h = fn(k: Int) -> Int { return len(cap.xs) + k }
+    st = step(st, 50)
+    print(h(1), fp(st), fp(cap))
+    match get(lst, 1) {
+        Some(q) => { print(fp(step(q, 7)), fp(q)) }
+        None => { print("x") }
+    }
+    var ms: Maybe[St] = Some(st)
+    match ms {
+        Some(q) => { ms = Some(late(q, 1)) }
+        None => { print("y") }
+    }
+    match ms {
+        Some(q) => { print(fp(q)) }
+        None => { print("z") }
+    }
+}

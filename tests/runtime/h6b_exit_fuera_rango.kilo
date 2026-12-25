@@ -1,0 +1,9 @@
+use io
+
+fn main(ctx: Ctx) -> Int {
+    match write_line(ctx, "antes") {
+        Ok(n) => { }
+        Err(e) => { }
+    }
+    return 64
+}

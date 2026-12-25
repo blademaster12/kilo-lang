@@ -1,0 +1,10 @@
+fn main() {
+    match read_line() {
+        Some(l) => {
+            print(len(l))
+        }
+        None => {
+            print("eof")
+        }
+    }
+}

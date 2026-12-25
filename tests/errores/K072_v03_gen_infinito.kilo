@@ -1,0 +1,9 @@
+fn f[T](x: T, n: Int) -> Int {
+    if n == 0 {
+        return 0
+    }
+    return f(Some(x), n - 1)
+}
+fn main() {
+    print(f(1, 3))
+}

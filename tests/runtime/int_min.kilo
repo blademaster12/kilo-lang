@@ -1,0 +1,11 @@
+fn main() {
+    let m = parse_int("-9223372036854775808")
+    match m {
+        Some(v) => {
+            print(v / -1)
+        }
+        None => {
+            print("no")
+        }
+    }
+}

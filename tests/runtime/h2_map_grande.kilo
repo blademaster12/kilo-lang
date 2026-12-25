@@ -1,0 +1,36 @@
+enum Lista {
+    Nil
+    Cons(Text, Lista)
+}
+fn main() {
+    var m: Map[Text, Int] = {}
+    for i in 0..1000000 {
+        m = put(m, "clave" + text(i), i)
+    }
+    var hallados = 0
+    for i in 0..1000000 {
+        if has(m, "clave" + text(i * 3)) {
+            hallados = hallados + 1
+        }
+    }
+    for i in 0..500000 {
+        m = remove(m, "clave" + text(i * 2))
+    }
+    let copia = m
+    m = put(m, "nueva", -1)
+    print(len(m), len(copia), hallados, get(m, "clave999999"), get(m, "clave0"), get(copia, "nueva"))
+    var l = Nil
+    for i in 0..1000000 {
+        l = Cons(text(i), l)
+    }
+    match l {
+        Cons(t, _) => {
+            print(t)
+        }
+        Nil => {
+            print("vacía")
+        }
+    }
+    l = Nil
+    print(l)
+}

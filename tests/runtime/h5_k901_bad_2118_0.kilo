@@ -1,0 +1,84 @@
+fn nchars(s: Text) -> Int {
+    var n = 0
+    var i = 0
+    while i < len(s) {
+        match char_len(s, i) {
+            Some(k) => { i = i + k }
+            None => { i = i + 1 }
+        }
+        n = n + 1
+    }
+    return n
+}
+fn cut(s: Text, a: Int, b: Int) -> Text {
+    return s[a..b]
+}
+fn revc(s: Text) -> Text {
+    var out = ""
+    var i = 0
+    while i < len(s) {
+        var k = 1
+        match char_len(s, i) {
+            Some(q) => { k = q }
+            None => { k = 1 }
+        }
+        out = s[i..i + k] + out
+        i = i + k
+    }
+    return out
+}
+fn mayor(a: Text, b: Text) -> Bool {
+    return a > b
+}
+fn lenlt(a: Text, b: Text) -> Bool {
+    return len(a) < len(b)
+}
+fn main() {
+    var v0 = "ÿ€"
+    var v1 = "a😀ñ0\\"
+    var v2 = ""
+    var v3 = ""
+    var v4 = ""
+    var v5 = ""
+    var m: Map[Text, Int] = {}
+    print(v3 <= v3)
+    print(v3)
+    print(sort_by([v0, v5, v5, v3, v0], lenlt))
+    v1 = cut(v2, 0, 0)
+    print(len(v0))
+    print(sort([v1]))
+    print(char_len(v3, (0 - 2)))
+    print(char_len(v3, 0))
+    print(v3)
+    print(sort([v4, v2, v5, v4, v5, v0, v3]))
+    v3 = "é\(v2)\nz\\\([v2, v3])"
+    print(byte_at(v3, 1))
+    print(byte_at(v5, 0))
+    m = put(m, v5, 13)
+    print(has(m, v4))
+    print(sort([v3, v3, v1, v3]))
+    print(byte_at(v3, 7))
+    v5 = v2 + v3
+    v3 = v0 + v5
+    print(sort([v4, v5]))
+    print(v0)
+    v2 = revc(v2)
+    print(char_len(v4, 0))
+    print(len(v2))
+    v2 = v1 + v2
+    print(v1 != v3)
+    print(len(v0))
+    v3 = v3 + v0
+    v0 = "\(v3)𝄞\(get(m, v5))"
+    v1 = v2 + v3
+    v2 = v0 + v5
+    v0 = "0zß\n" + v1
+    v2 = "𝄞😀\(v1)\(len(v1))"
+    print(v3)
+    print(v0)
+    print(v1)
+    print(v2)
+    print(v3)
+    print(v4)
+    print(v5)
+}

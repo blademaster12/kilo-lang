@@ -1,0 +1,9 @@
+use io
+pure fn f(ctx: Ctx) -> Int {
+    match now_ms(ctx) {
+        Ok(n) => { return n }
+        Err(e) => { return 0 }
+    }
+}
+fn main(ctx: Ctx) {
+}

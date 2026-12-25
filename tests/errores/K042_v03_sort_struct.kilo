@@ -1,0 +1,6 @@
+struct P {
+    a: Int
+}
+fn main() {
+    print(sort([P{a: 1}]))
+}

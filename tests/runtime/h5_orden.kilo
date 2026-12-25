@@ -1,0 +1,12 @@
+fn main() {
+    print("abc" < "abd", "abc" < "abc", "abc" <= "abc", "abd" > "abc", "abc" >= "abd")
+    print("" < "a", "a" < "", "" <= "", "ab" < "abc", "abc" < "ab")
+    print("Z" < "a", "a" < "é", "é" < "z", "z" < "€", "€" < "😀", "😀" > "€")
+    print("a\0b" < "a\0c", "a\0" < "a", "a" < "a\0", "a\0" > "a")
+    let xs = sort(["b", "é", "a", "Z", "", "😀", "ab", "€"])
+    print(xs)
+    let p = "x"
+    let q = "x\(1)"
+    print(p < q, q > p, p <= q, q <= p)
+    print(not ("a" < "b") == false)
+}

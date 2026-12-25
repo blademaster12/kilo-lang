@@ -1,0 +1,8 @@
+struct S { id: Int, kids: List[S] }
+struct St { xs: List[S], n: Int }
+fn step(s: St, k: Int) -> St { return St { xs: push(s.xs, S { id: k, kids: [] }), n: s.n + 1 } }
+fn main() {
+    var st = St { xs: [], n: 0 }
+    for i in 0..80000 { st = step(st, i) }
+    print(st.n, len(st.xs))
+}

@@ -1,0 +1,8 @@
+// la exención de una lambda en un let exige que TODOS sus usos sean el argumento de map/filter/fold/sort_by
+use io
+fn main(ctx: Ctx) {
+    let f = fn(r: Result[Int]) -> Bool { return true }
+    let rs = [write_line(ctx, "a")]
+    let n = filter(rs, f)
+    let b = f(write_line(ctx, "b"))
+}

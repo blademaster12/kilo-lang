@@ -1,0 +1,1 @@
+{"code":70,"stderr":"memoria agotada","no_sanitize":true,"max_rss_mb":300,"build_flags":["--mem-limit=200"],"skip_run":true}

@@ -1,0 +1,26 @@
+fn main() {
+    var s = "0123456789"
+    s = s + "abcdefghij"
+    let suf = s[5..len(s)]
+    let pre = s[0..15]
+    s = s + "XYZ"
+    let t = pre + "!"
+    let u = suf + "?"
+    print(s, "|", suf, "|", pre, "|", t, "|", u)
+    var w = s
+    var acc = ""
+    var i = 0
+    while len(w) > 3 {
+        acc = acc + w[0..1]
+        w = w[1..len(w)]
+        i = i + 1
+    }
+    print(acc, w, i)
+    let big = s + s + s
+    let m = big[10..60]
+    let n = m + "#"
+    let k = m[0..5] + m[45..50]
+    print(m, "|", n, "|", k, len(m), len(n))
+    let corto = big[3..8]
+    print(corto + corto, corto[1..4] + "." + big[60..69])
+}

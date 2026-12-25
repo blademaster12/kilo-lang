@@ -1,0 +1,14 @@
+// H1: xs = set(xs, i, v) modifica en el sitio cuando la lista no está compartida (O(1) por set).
+// Con copia serían 200000 * 200000 = 4e10 copias de elementos (no terminaría a tiempo).
+fn main() {
+    var xs: List[Text] = []
+    for i in 0..200000 {
+        xs = push(xs, "a")
+    }
+    for i in 0..200000 {
+        xs = set(xs, i, text(i) + xs[(i + 1) % 200000])
+    }
+    let foto = xs
+    xs = set(xs, 0, "cambiado")
+    print(len(xs), xs[0], foto[0], xs[199999])
+}

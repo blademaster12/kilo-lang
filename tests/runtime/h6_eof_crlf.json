@@ -1,0 +1,1 @@
+{"code": 0, "stderr": "", "stdout": "[a] 1\n[] 0\n[b] 1\nlíneas: 3\n", "stdin": "a\r\n\r\nb", "run_flags": ["--allow", "read", "--allow", "write"]}

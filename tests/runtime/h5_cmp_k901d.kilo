@@ -1,0 +1,7 @@
+fn main() {
+    var a = ""
+    var b = "x"
+    b = "abc"[3..3]
+    print(b > a)
+    a = "abcdefghijk"[2..11]
+}

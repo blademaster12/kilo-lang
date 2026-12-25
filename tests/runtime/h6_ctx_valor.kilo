@@ -1,0 +1,27 @@
+use io
+
+struct App { ctx: Ctx, nombre: Text }
+
+fn saluda(a: App, quien: Text) -> Result[Int] {
+    return write_line(a.ctx, "hola \(quien) desde \(a.nombre)")
+}
+
+fn dos[T](x: T, f: fn(T) -> Result[Int]) -> Result[Int] {
+    let a = f(x)?
+    let b = f(x)?
+    return Ok(a + b)
+}
+
+fn main(ctx: Ctx) {
+    let app = App { ctx: ctx, nombre: "kilo" }
+    let f = fn(q: Text) -> Result[Int] { return saluda(app, q) }
+    match dos("ana", f) {
+        Ok(n) => {
+            match write_line(ctx, "bytes: \(n)") {
+                Ok(m) => { }
+                Err(e) => { }
+            }
+        }
+        Err(e) => { }
+    }
+}

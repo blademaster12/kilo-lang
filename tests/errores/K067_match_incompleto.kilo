@@ -1,0 +1,8 @@
+fn main() {
+    let m: Maybe[Int] = Some(1)
+    match m {
+        Some(x) => {
+            print(x)
+        }
+    }
+}

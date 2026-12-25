@@ -1,0 +1,2 @@
+use io
+fn main(ctx: Ctx) { match write_line(ctx, 5) { Ok(n) => { } Err(e) => { } } }

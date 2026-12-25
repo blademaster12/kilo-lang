@@ -1,0 +1,13 @@
+use io
+fn sig(ctx: Ctx, r: Result[Int]) -> Result[Int] {
+    match r {
+        Ok(n) => { return write_line(ctx, "ok \(n)") }
+        Err(e) => { return Err(e) }
+    }
+}
+fn main(ctx: Ctx) {
+    var r = write_line(ctx, "a")
+    r = sig(ctx, r)
+    r = sig(ctx, r)
+    match r { Ok(n) => { } Err(e) => { } }
+}

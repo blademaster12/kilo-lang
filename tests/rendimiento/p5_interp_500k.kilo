@@ -1,0 +1,10 @@
+fn main() {
+    var total = 0
+    var i = 0
+    while i < 500000 {
+        let s = "n=\(i) v=\(i * 2) ok=\(i % 2 == 0)"
+        total = total + len(s)
+        i = i + 1
+    }
+    print(total)
+}

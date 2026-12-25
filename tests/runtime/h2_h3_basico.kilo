@@ -1,0 +1,118 @@
+enum Forma {
+    Circulo(Dec)
+    Rect(Dec, Dec)
+    Vacio
+}
+enum Lista {
+    Nil
+    Cons(Int, Lista)
+}
+pure fn area(f: Forma) -> Dec {
+    match f {
+        Circulo(r) => {
+            return r * r * 3.14
+        }
+        Rect(w, h) => {
+            return w * h
+        }
+        Vacio => {
+            return 0.0
+        }
+    }
+}
+fn suma(l: Lista) -> Int {
+    var total = 0
+    var cur = l
+    var seguir = true
+    while seguir {
+        match cur {
+            Nil => {
+                seguir = false
+            }
+            Cons(v, resto) => {
+                total = total + v
+                cur = resto
+            }
+        }
+    }
+    return total
+}
+fn mitad(n: Int) -> Maybe[Int] {
+    if n % 2 == 0 {
+        return Some(n / 2)
+    }
+    return None
+}
+fn cuarto(n: Int) -> Maybe[Int] {
+    let m = mitad(n)?
+    return mitad(m)
+}
+fn leer(t: Text) -> Result[Int] {
+    match parse_int(t) {
+        Some(v) => {
+            return Ok(v)
+        }
+        None => {
+            return Err("no es número: " + t)
+        }
+    }
+}
+fn suma2(a: Text, b: Text) -> Result[Int] {
+    return Ok(leer(a)? + leer(b)?)
+}
+fn id[T](x: T) -> T {
+    return x
+}
+fn dos[T](x: T) -> List[T] {
+    return [x, x]
+}
+fn aplica(f: fn(Int) -> Int, x: Int) -> Int {
+    return f(x)
+}
+pure fn doble(x: Int) -> Int {
+    return x * 2
+}
+fn main() {
+    let fs = [Circulo(1.0), Rect(2.0, 3.5), Vacio]
+    for f in fs {
+        print(f, area(f))
+    }
+    var l = Nil
+    for i in 0..100000 {
+        l = Cons(i, l)
+    }
+    print(suma(l))
+    print(Cons(1, Cons(2, Nil)))
+    var m: Map[Text, Int] = {}
+    m = put(m, "a", 1)
+    m = put(m, "b", 2)
+    m = put(m, "a", 10)
+    let m2 = remove(m, "b")
+    print(m, m2, get(m, "a"), get(m, "z"), has(m, "b"), keys(m), values(m), len(m))
+    var cuenta: Map[Int, Int] = {}
+    for i in 0..100000 {
+        let k = i % 1000
+        match get(cuenta, k) {
+            Some(c) => {
+                cuenta = put(cuenta, k, c + 1)
+            }
+            None => {
+                cuenta = put(cuenta, k, 1)
+            }
+        }
+    }
+    print(len(cuenta), get(cuenta, 7))
+    let lit = {"x": [1, 2], "y": []}
+    print(lit)
+    print(cuarto(8), cuarto(6), cuarto(3))
+    print(suma2("4", "5"), suma2("4", "x"))
+    print(id(5), id("hola"), dos(Some(1.5)))
+    let base = 100
+    let suma_base = fn(x: Int) -> Int { return x + base }
+    print(aplica(suma_base, 1), aplica(doble, 21), aplica(fn(x: Int) -> Int { return x - 1 }, 0))
+    let xs = [5, 3, 9, 1]
+    print(map(xs, doble), filter(xs, fn(x: Int) -> Bool { return x > 2 }), fold(xs, 0, fn(a: Int, x: Int) -> Int { return a + x }))
+    print(sort(xs), sort(["b", "a", "ab"]), sort_by(xs, fn(a: Int, b: Int) -> Bool { return a > b }))
+    print(map(xs, fn(x: Int) -> Text { return text(x) + "!" }), map(["a"], id))
+    print(suma_base)
+}

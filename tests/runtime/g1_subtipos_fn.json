@@ -1,0 +1,1 @@
+{"code":0,"stderr":"","stdout":"[2, 11] [2, 11] 13\n[fn(Int) -> Int, fn(Int) -> Int]\nfn(fn(Int) -> Int) -> Int\n"}

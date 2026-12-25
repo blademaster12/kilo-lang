@@ -1,0 +1,18 @@
+fn main() {
+    var xs: List[Text] = []
+    var i = 0
+    while i < 100000 {
+        xs = push(xs, "clave-\((i * 7919) % 100003)")
+        i = i + 1
+    }
+    let ys = sort(xs)
+    var bad = 0
+    var j = 1
+    while j < len(ys) {
+        if ys[j] < ys[j - 1] {
+            bad = bad + 1
+        }
+        j = j + 1
+    }
+    print(len(ys), bad, ys[0], ys[len(ys) - 1])
+}

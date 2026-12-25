@@ -1,0 +1,7 @@
+struct Nodo {
+    valor: Int
+    siguiente: Maybe[Nodo]
+}
+fn main() {
+    print(1)
+}

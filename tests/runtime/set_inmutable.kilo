@@ -1,0 +1,7 @@
+fn main() {
+    let a = [1, 2, 3]
+    let b = set(a, 0, 99)
+    let c = push(a, 4)
+    let d = push(a, 5)
+    print(a, b, c, d)
+}

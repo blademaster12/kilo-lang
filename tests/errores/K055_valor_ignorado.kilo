@@ -1,0 +1,6 @@
+fn doble(x: Int) -> Int {
+    return x * 2
+}
+fn main() {
+    doble(3)
+}

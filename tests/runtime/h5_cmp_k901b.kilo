@@ -1,0 +1,5 @@
+fn main() {
+    let s = "abcdefghij"
+    let e = s[10..10]
+    print(e > "")
+}

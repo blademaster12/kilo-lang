@@ -1,0 +1,1 @@
+{"code": 0, "stderr": "", "stdout": "1: uno (3)\n2: dos (3)\n3:  (0)\n4: très (5)\nfin tras 4 líneas\n", "stdin": "uno\r\ndos\n\ntrès", "run_flags": ["--allow", "read", "--allow", "write"]}

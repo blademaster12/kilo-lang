@@ -1,0 +1,7 @@
+struct P {
+    x: Int
+}
+fn main() {
+    var p = P{x: 1}
+    p.x = 2
+}

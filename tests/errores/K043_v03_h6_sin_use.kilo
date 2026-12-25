@@ -1,0 +1,1 @@
+fn main() { match write_line(1, "x") { Ok(n) => { } Err(e) => { } } }

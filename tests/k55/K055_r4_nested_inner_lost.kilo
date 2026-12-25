@@ -1,0 +1,12 @@
+use io
+fn main(ctx: Ctx) {
+    let r = write_line(ctx, "a")
+    let f = fn(i: Int) -> Int {
+        let g = fn(j: Int) -> Int {
+            let w = write_line(ctx, "perdido")
+            match r { Ok(n) => { return n + j } Err(e) => { return j } }
+        }
+        return g(i)
+    }
+    match write_line(ctx, text(f(1))) { Ok(q) => { } Err(e) => { } }
+}

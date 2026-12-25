@@ -1,0 +1,6 @@
+pure fn doble(x: Int) -> Int {
+    return x * 2
+}
+fn main() {
+    print(doble("2"))
+}

@@ -1,0 +1,9 @@
+// M1 (auditoría global): una pure fn imprimía a través de una genérica
+fn grita(x: Int) -> Int {
+    print("EFECTO", x)
+    return x
+}
+pure fn usa(g: pure fn(Int) -> Int) -> Int { return g(7) }
+pure fn aplica[T](x: T, f: pure fn(T) -> Int) -> Int { return f(x) }
+pure fn pura(h: fn(Int) -> Int) -> Int { return aplica(h, usa) }
+fn main() { print(pura(grita)) }

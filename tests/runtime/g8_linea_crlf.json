@@ -1,0 +1,16 @@
+{
+ "code": 0,
+ "stderr": "",
+ "stdout": "16777216\n",
+ "no_sanitize": true,
+ "stdin_rep": [
+  [
+   "a",
+   16777216
+  ],
+  [
+   "\r\n",
+   1
+  ]
+ ]
+}

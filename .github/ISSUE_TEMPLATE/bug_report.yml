@@ -1,0 +1,34 @@
+name: Bug report / Informe de fallo
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: English or Spanish are both fine. For security problems, use the Security tab instead.
+  - type: textarea
+    id: program
+    attributes:
+      label: Smallest program that shows it
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Command, full output and exit code
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Distribution, gcc --version, python3 --version
+      render: text
+    validations:
+      required: true

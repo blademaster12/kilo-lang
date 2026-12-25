@@ -1,0 +1,5 @@
+fn main() {
+    print(find("", ""), find("aé", "é"), split("a,,b,", ","), split("", ","), split("é€", ""), join(["x", "y"], ""))
+    print("[" + trim("  é \t") + "]", upper("aé") , lower("AÉ"), replace("aaa", "aa", "b"), replace("abc", "", "z"))
+    print(chars("a𝄞"), bytes("é"), pad_left("é", 3, "·"), pad_right("ab", 5, "xy"), repeat("é", 2), fmt_dec(-0.005, 2), fmt_dec(2.5, 0))
+}

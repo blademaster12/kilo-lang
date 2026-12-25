@@ -1,0 +1,14 @@
+use io
+fn main(ctx: Ctx) {
+    var n = 0
+    let a = write_line(ctx, "a")
+    if n == 0 {
+        let b = write_line(ctx, "b")
+        let f = fn(i: Int) -> Int { match b { Ok(k) => { return k + i } Err(e) => { return i } } }
+        n = f(1)
+    }
+    let c = write_line(ctx, "c")
+    let h = fn(i: Int) -> Int { match a { Ok(k) => { return k + i } Err(e) => { return i } } }
+    match c { Ok(k) => { n = n + k + h(1) } Err(e) => { } }
+    match write_line(ctx, text(n)) { Ok(q) => { } Err(e) => { } }
+}

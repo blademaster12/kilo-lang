@@ -1,0 +1,10 @@
+use io
+
+fn main(ctx: Ctx) {
+    let f = fn(r: Result[Int]) -> Int { return 1 }
+    let n = f(write_line(ctx, "x"))
+    match write_line(ctx, "\(n)") {
+        Ok(q) => { }
+        Err(e) => { }
+    }
+}

@@ -1,0 +1,4 @@
+fn g[T](x: T, n: Int) -> Int {
+    return g(fn(a: T, b: T) -> T { return x }, n)
+}
+fn main() { print(g(1, 2)) }

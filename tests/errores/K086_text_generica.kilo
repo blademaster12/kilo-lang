@@ -1,0 +1,9 @@
+use io
+
+fn show[T](x: T) -> Text {
+    return text(x)
+}
+
+fn main(ctx: Ctx) {
+    let t = show([ctx])
+}

@@ -1,0 +1,10 @@
+// let y = push(xs, …) con xs muerta después (la siguiente instrucción la reasigna)
+struct S { id: Int, kids: List[S] }
+fn main() {
+    var xs: List[S] = []
+    for i in 0..80000 {
+        let y = push(xs, S { id: i, kids: [] })
+        xs = y
+    }
+    print(len(xs))
+}

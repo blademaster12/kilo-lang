@@ -1,0 +1,147 @@
+use io
+
+struct P {
+    a: List[Text]
+    b: Map[Text, List[Text]]
+    f: fn(Text) -> Text
+}
+
+struct Q {
+    p: P
+    r: Result[Text]
+    m: Maybe[Maybe[Text]]
+    d: Dec
+}
+
+enum Tr {
+    Nodo(Tr, Text, Tr)
+    Nada
+    Fu(fn(P) -> P)
+    Par(P, List[Tr])
+}
+
+fn ult[T](xs: List[T], d: T) -> T {
+    let n = len(xs)
+    if n == 0 {
+        return d
+    }
+    return xs[n - 1]
+}
+
+fn mete[T](xs: List[T], x: T, veces: Int) -> List[T] {
+    if veces <= 0 {
+        return xs
+    }
+    return mete(push(xs, x), x, veces - 1)
+}
+
+fn junta[A, B](a: A, b: B, g: fn(A, B) -> A) -> A {
+    return g(g(a, b), b)
+}
+
+fn opc[T](x: Maybe[T], d: T) -> Result[T] {
+    match x {
+        Some(v) => {
+            return Ok(v)
+        }
+        None => {
+            return Err("nada: " + text(d))
+        }
+    }
+}
+
+fn ins(t: Tr, x: Text) -> Tr {
+    match t {
+        Nodo(i, v, d) => {
+            if x < v {
+                return Nodo(ins(i, x), v, d)
+            }
+            if x > v {
+                return Nodo(i, v, ins(d, x))
+            }
+            return t
+        }
+        Nada => {
+            return Nodo(Nada, x, Nada)
+        }
+        Fu(f) => {
+            return Par(f(nuevo(x)), [t, t])
+        }
+        Par(p, ts) => {
+            return Par(P { a: push(p.a, x), b: p.b, f: p.f }, push(ts, Nada))
+        }
+    }
+}
+
+fn nuevo(x: Text) -> P {
+    return P { a: [x], b: {x: [x, x + "!"]}, f: fn(y: Text) -> Text { return x + y } }
+}
+
+fn lee(ctx: Ctx, ruta: Text) -> Result[Int] {
+    let t = read_file(ctx, ruta)?
+    let ls = split(t, "\n")
+    let u = opc(get(ls, 0), "x")?
+    let q = read_file(ctx, u)
+    match q {
+        Ok(z) => {
+            return Ok(len(z) + len(ls))
+        }
+        Err(e) => {
+            return Err(upper(e) + u)
+        }
+    }
+}
+
+fn main(ctx: Ctx) {
+    var q = Q { p: nuevo("z" + "w"), r: Ok("a" + "b"), m: Some(Some("m" + "n")), d: 1.5 }
+    var t: Tr = Nada
+    var log: List[Text] = []
+    for i in 0..60 {
+        let k = "k\(i * 7 % 13)"
+        t = ins(t, k)
+        let f = q.p.f
+        q = Q {
+            p: P {
+                a: mete(q.p.a, f(k), 2),
+                b: put(q.p.b, k, mete(ult(values(q.p.b), []), k, 1)),
+                f: q.p.f,
+            },
+            r: opc(get(q.p.a, i), k),
+            m: Some(get(q.p.a, i - 3)),
+            d: q.d * 1.01,
+        }
+        q = junta(
+            q,
+            k,
+            fn(z: Q, y: Text) -> Q { return Q { p: P { a: z.p.a, b: remove(z.p.b, y + "0"), f: z.p.f }, r: z.r, m: z.m, d: z.d } },
+        )
+        match q.r {
+            Ok(v) => {
+                log = push(log, v)
+            }
+            Err(e) => {
+                log = push(log, e + "\(q.d)")
+            }
+        }
+        if i % 20 == 5 {
+            let g = fn(p: P) -> P { return P { a: push(p.a, k), b: p.b, f: f } }
+            t = ins(ins(Fu(g), k), "x\(i)")
+        }
+        match lee(ctx, k) {
+            Ok(n) => {
+                log = push(log, text(n))
+            }
+            Err(e) => {
+                log = push(log, e)
+            }
+        }
+    }
+    let ord = sort_by(
+        log,
+        fn(a: Text, b: Text) -> Bool { return len(a) < len(b) or len(a) == len(b) and a < b },
+    )
+    match write_line(ctx, "\(ord)\n\(t)\n\(q)") {
+        Ok(n) => {}
+        Err(e) => {}
+    }
+}

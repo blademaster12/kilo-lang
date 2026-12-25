@@ -1,0 +1,13 @@
+use io
+fn ok(r: Result[Int]) -> Bool {
+    match r { Ok(n) => { return true } Err(e) => { return false } }
+}
+fn main(ctx: Ctx) {
+    var r = write_line(ctx, "hola")
+    var i = 0
+    while ok(r) and i < 3 {
+        i = i + 1
+    }
+    r = write_line(ctx, "adiós")
+    match r { Ok(n) => { } Err(e) => { } }
+}

@@ -1,0 +1,11 @@
+use io
+fn main(ctx: Ctx) {
+    var last: Result[Int] = Ok(0)
+    for x in ["a", "b"] {
+        match last {
+            Ok(n) => { last = write_line(ctx, x) }
+            Err(e) => { }
+        }
+    }
+    match last { Ok(n) => { } Err(e) => { } }
+}

@@ -1,0 +1,12 @@
+fn g[T](x: T) -> T {
+    return x
+}
+fn g__1(x: Int) -> Int {
+    return x
+}
+fn fi1_g(x: Int) -> Int {
+    return x
+}
+fn main() {
+    print(g(1), g__1(2), fi1_g(3), g("a"))
+}

@@ -1,0 +1,6 @@
+fn f[T](x: T) -> T {
+    return x + x
+}
+fn main() {
+    print(f(1))
+}

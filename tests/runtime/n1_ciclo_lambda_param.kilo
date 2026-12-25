@@ -1,0 +1,9 @@
+fn f(fs: List[fn(Int) -> Int]) -> List[fn(Int) -> Int] {
+    return push(fs, fn(x: Int) -> Int { return x + len(fs) })
+}
+fn main() {
+    let a: List[fn(Int) -> Int] = [fn(x: Int) -> Int { return x }]
+    let b = f(a)
+    let c = f(b)
+    print(len(c), c[2](1))
+}

@@ -1,0 +1,8 @@
+use io
+fn main(ctx: Ctx) -> Int {
+    let r = write_err(ctx, "x")
+    match r {
+        Ok(n) => { return 0 }
+        Err(e) => { }
+    }
+}

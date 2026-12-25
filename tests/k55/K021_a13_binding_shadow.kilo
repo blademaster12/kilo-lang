@@ -1,0 +1,9 @@
+use io
+fn main(ctx: Ctx) {
+    let r = write_line(ctx, "a")
+    let m: Maybe[Int] = Some(1)
+    match m {
+        Some(r) => { match write_line(ctx, text(r)) { Ok(n) => { } Err(e) => { } } }
+        None => { }
+    }
+}

@@ -1,0 +1,18 @@
+use io
+
+fn main(ctx: Ctx) -> Int {
+    match args(ctx) {
+        Ok(a) => {
+            match write_line(ctx, "args: \(len(a))") {
+                Ok(n) => { return 0 }
+                Err(e) => { return 1 }
+            }
+        }
+        Err(e) => {
+            match write_line(ctx, e) {
+                Ok(n) => { return 3 }
+                Err(x) => { return 1 }
+            }
+        }
+    }
+}

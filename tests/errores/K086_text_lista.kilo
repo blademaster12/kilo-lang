@@ -1,0 +1,8 @@
+use io
+
+struct App { c: Ctx, n: Int }
+enum E { Caja(Ctx), Nada }
+
+fn main(ctx: Ctx) {
+    let t = text([ctx])
+}

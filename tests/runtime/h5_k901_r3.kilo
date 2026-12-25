@@ -1,0 +1,10 @@
+fn primeros(s: Text) -> Text {
+    var i = 0
+    while i < len(s) and i < 3 {
+        i = i + 1
+    }
+    return s[0..i]
+}
+fn main() {
+    print(primeros(""))
+}

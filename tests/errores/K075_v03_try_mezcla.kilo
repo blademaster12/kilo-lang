@@ -1,0 +1,6 @@
+fn f() -> Result[Int] {
+    let x = parse_int("5")?
+    return Ok(x)
+}
+fn main() {
+}

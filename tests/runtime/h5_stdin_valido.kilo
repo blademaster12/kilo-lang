@@ -1,0 +1,12 @@
+fn main() {
+    var n = 0
+    while true {
+        match read_line() {
+            Some(l) => {
+                print("\(n): \(l[0..2]) | \(l[2..len(l)]) | \(len(l))")
+                n = n + 1
+            }
+            None => { return }
+        }
+    }
+}

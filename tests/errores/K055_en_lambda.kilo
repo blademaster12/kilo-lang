@@ -1,0 +1,9 @@
+use io
+
+fn main(ctx: Ctx) {
+    let f = fn(k: Int) -> Int {
+        let w = write_line(ctx, "x")
+        return k
+    }
+    let y = f(1)
+}

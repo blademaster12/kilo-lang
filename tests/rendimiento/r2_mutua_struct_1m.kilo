@@ -1,0 +1,15 @@
+struct St { m: Map[Int, Int], n: Int }
+struct Sl { xs: List[Int], n: Int }
+// recursión mutua con un struct recién construido: en el sitio y como llamada de cola
+fn ida(s: St, n: Int) -> St {
+    if n == 0 { return s }
+    return vuelta(St { m: put(s.m, n % 100, n), n: s.n + 1 }, n - 1)
+}
+fn vuelta(s: St, n: Int) -> St {
+    if n == 0 { return s }
+    return ida(St { m: put(s.m, 0 - n % 100, n), n: s.n + 1 }, n - 1)
+}
+fn main() {
+    let st = ida(St { m: {}, n: 0 }, 1000000)
+    print(st.n, len(st.m))
+}

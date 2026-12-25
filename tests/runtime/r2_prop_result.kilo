@@ -1,0 +1,65 @@
+struct St {
+    m: Map[Int, Int]
+    n: Int
+}
+
+struct Sl {
+    xs: List[Int]
+    n: Int
+}
+
+// el struct pasa por Ok/Some y `?` dos veces por vuelta
+fn uno(s: St, i: Int) -> Result[St] {
+    return Ok(St { m: put(s.m, i, i), n: s.n + 1 })
+}
+
+fn dos(s: St, i: Int) -> Maybe[St] {
+    return Some(St { m: put(s.m, 0 - i, i), n: s.n + 1 })
+}
+
+fn paso(s: St, i: Int) -> Result[St] {
+    let a = uno(s, i)?
+    let b = uno(a, 0 - i)?
+    return uno(b, i)
+}
+
+fn quiza(s: St, i: Int) -> Maybe[St] {
+    let r = dos(s, i)
+    let a = r?
+    return dos(St { m: put(a.m, i, 1), n: a.n + 1 }, i)
+}
+
+fn todo(n: Int) -> Result[St] {
+    var st = St { m: {}, n: 0 }
+    for i in 0..n {
+        st = paso(st, i)?
+    }
+    return Ok(st)
+}
+
+fn todo2(n: Int) -> Maybe[St] {
+    var st = St { m: {}, n: 0 }
+    for i in 0..n {
+        st = quiza(st, i)?
+    }
+    return Some(st)
+}
+
+fn main() {
+    match todo(600) {
+        Ok(s) => {
+            print(s.n, len(s.m))
+        }
+        Err(e) => {
+            print(e)
+        }
+    }
+    match todo2(600) {
+        Some(s) => {
+            print(s.n, len(s.m))
+        }
+        None => {
+            print("nada")
+        }
+    }
+}

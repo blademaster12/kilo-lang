@@ -1,0 +1,12 @@
+fn leer[T](x: T) -> Maybe[Text] {
+    return read_line()
+}
+fn main() {
+    print("hola")
+}
+fn p[T](x: T) -> Maybe[Int] {
+    return parse_int("5")
+}
+fn q[T](x: T) -> Maybe[Dec] {
+    return parse_dec("5.5")
+}

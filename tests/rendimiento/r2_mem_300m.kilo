@@ -1,0 +1,21 @@
+// m1: un Text descartado no sigue ocupando memoria hasta el final del bloque (4 de 300 MB con el límite de 1 GiB)
+fn grande(c: Text) -> Text { return repeat(c, 300000000) }
+fn main() {
+    var a = grande("a")
+    print(len(a))
+    a = ""
+    a = grande("b")
+    print(len(a))
+    a = ""
+    print(len(grande("c")), len(grande("d")))
+    print(len("\(grande("e"))"))
+    a = grande("f")
+    print(len(a))
+    a = ""
+    if len(grande("g")) > 5 {
+        a = grande("h")
+        print(len(a))
+        a = grande("i")
+    }
+    print(len(a))
+}

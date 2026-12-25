@@ -1,0 +1,103 @@
+// H2: enums con datos (incluidos List, Map, fn y structs) y Map inmutable.
+struct Punto {
+    x: Int
+    y: Int
+}
+enum Evento {
+    Click(Punto)
+    Tecla(Text)
+    Lote(List[Evento])
+    Datos(Map[Text, Int])
+    Accion(fn(Int) -> Int)
+    Nada
+}
+struct Registro {
+    ultimo: Evento
+    cuenta: Map[Text, Int]
+}
+fn nombre(e: Evento) -> Text {
+    match e {
+        Click(p) => {
+            return "click " + text(p.x) + "," + text(p.y)
+        }
+        Tecla(t) => {
+            return "tecla " + t
+        }
+        Lote(es) => {
+            var t = "lote["
+            for x in es {
+                t = t + nombre(x) + ";"
+            }
+            return t + "]"
+        }
+        Datos(m) => {
+            return "datos " + text(len(m))
+        }
+        Accion(f) => {
+            return "acción " + text(f(1))
+        }
+        Nada => {
+            return "nada"
+        }
+    }
+}
+fn cuenta(r: Registro, clave: Text) -> Registro {
+    var c = r.cuenta
+    match get(c, clave) {
+        Some(n) => {
+            c = put(c, clave, n + 1)
+        }
+        None => {
+            c = put(c, clave, 1)
+        }
+    }
+    return Registro{ultimo: Tecla(clave), cuenta: c}
+}
+fn main() {
+    let es = [Click(Punto{x: 1, y: 2}), Tecla("a"), Lote([Nada, Tecla("b")]), Datos({"k": 1}), Accion(fn(x: Int) -> Int { return x + 41 }), Nada]
+    for e in es {
+        print(nombre(e))
+    }
+    print(es[2], es[3])
+    var r = Registro{ultimo: Nada, cuenta: {}}
+    for t in ["x", "y", "x", "z", "x"] {
+        r = cuenta(r, t)
+    }
+    print(r)
+    // claves: orden de inserción; borrar y volver a poner va al final
+    var m: Map[Int, Text] = {3: "tres", -1: "menos uno", -9223372036854775808: "mínimo", 0: ""}
+    m = remove(m, 3)
+    m = put(m, 3, "tres otra vez")
+    m = remove(m, 12345)
+    print(m, keys(m), len(m))
+    // copia: put/remove sobre un Map compartido no cambia el original
+    let a = {"uno": 1, "dos": 2}
+    var b = a
+    b = put(b, "tres", 3)
+    b = remove(b, "uno")
+    let c = put(a, "uno", 100)
+    print(a, b, c)
+    // clave vacía y textos con bytes especiales
+    let raro = {"": 0, "a\"b": 1, "\n": 2}
+    print(raro, get(raro, ""), has(raro, "\n"), has(raro, "x"))
+    // muchos borrados (lápidas) y reinserciones
+    var big: Map[Int, Int] = {}
+    for i in 0..50000 {
+        big = put(big, i, i * i)
+    }
+    for i in 0..50000 {
+        if i % 3 != 0 {
+            big = remove(big, i)
+        }
+    }
+    for i in 0..1000 {
+        big = put(big, i + 1000000, i)
+    }
+    var suma = 0
+    for k in keys(big) {
+        suma = suma + k
+    }
+    print(len(big), suma, get(big, 49998), get(big, 49999), get(big, 1000999))
+    let vacio: Map[Text, List[Int]] = {}
+    print(vacio, len(vacio), keys(vacio), values(vacio), get(vacio, "x"))
+}

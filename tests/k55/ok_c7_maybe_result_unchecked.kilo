@@ -1,0 +1,6 @@
+use io
+fn main(ctx: Ctx) {
+    var r: Maybe[Result[Int]] = None
+    r = Some(write_line(ctx, "a"))
+    r = Some(write_line(ctx, "b"))
+}

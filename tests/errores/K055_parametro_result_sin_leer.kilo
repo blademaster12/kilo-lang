@@ -1,0 +1,8 @@
+use io
+
+fn ign(r: Result[Int]) {
+}
+
+fn main(ctx: Ctx) {
+    ign(write_line(ctx, "x"))
+}

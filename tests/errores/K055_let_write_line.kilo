@@ -1,0 +1,5 @@
+use io
+
+fn main(ctx: Ctx) {
+    let w = write_line(ctx, "hola")
+}

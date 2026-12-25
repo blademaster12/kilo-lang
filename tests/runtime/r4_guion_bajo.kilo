@@ -1,0 +1,126 @@
+// B1 de la auditoría global r4: `_` en un patrón o en un for descarta el valor; no declara nada y no tapa una variable llamada `_`.
+struct S {
+    a: List[Int]
+    n: Int
+}
+
+enum F {
+    Rect(List[Int], Int)
+    Nada
+}
+
+fn mk(xs: List[Int]) -> F {
+    return Rect(push(xs, 0), 7)
+}
+
+fn toma(s: S) -> Maybe[S] {
+    return Some(S { a: push(s.a, 1), n: s.n })
+}
+
+fn param(_: List[Int], x: Maybe[Int]) -> List[Int] {
+    match x {
+        Some(_) => {
+            return push(_, 1)
+        }
+        None => {}
+    }
+    for _ in push(_, 9) {}
+    return _
+}
+
+fn main() {
+    let _ = [1, 2]
+    match Some(push(_, 3)) {
+        Some(_) => {
+            print("maybe", _)
+        }
+        None => {}
+    }
+    match mk(_) {
+        Rect(_, h) => {
+            print("enum", h, _)
+        }
+        Nada => {}
+    }
+    match mk(_) {
+        Rect(_, _) => {
+            print("enum 2", _)
+        }
+        Nada => {}
+    }
+    for _ in push(_, 4) {
+        print("lista", _)
+    }
+    for _ in 0..len(push(_, 5)) - 2 {
+        print("rango", _)
+    }
+    print(param(_, Some(1)), param(_, None), _)
+    texto()
+    campo()
+    bucle()
+    lambda()
+}
+
+fn texto() {
+    let _ = "hola"
+    let r: Result[Text] = Ok(_)
+    match r {
+        Ok(_) => {
+            print("texto", _)
+        }
+        Err(_) => {}
+    }
+}
+
+fn campo() {
+    let _ = S { a: [1, 2], n: 7 }
+    match toma(_) {
+        Some(_) => {
+            print("struct", _)
+        }
+        None => {}
+    }
+    match toma(S { a: _.a, n: 8 }) {
+        Some(_) => {
+            print("campo", _.a)
+        }
+        None => {}
+    }
+}
+
+fn bucle() {
+    var _ = [1, 2]
+    for i in 0..3 {
+        let y = push(_, i)
+        print("bucle", y, len(y))
+        for _ in 0..1 {}
+    }
+    var i = 0
+    while i < 2 {
+        let c = push(_, i)
+        match get(c, 0) {
+            Some(_) => {
+                i = i + 1
+            }
+            None => {
+                print("vacía")
+            }
+        }
+    }
+    _ = push(_, 6)
+    print("asignada", _)
+}
+
+fn lambda() {
+    let f = fn(_: List[Int]) -> List[Int] {
+        match Some(push(_, 1)) {
+            Some(_) => {
+                return _
+            }
+            None => {
+                return []
+            }
+        }
+    }
+    print("lambda", f([3]))
+}

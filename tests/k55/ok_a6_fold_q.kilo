@@ -1,0 +1,9 @@
+use io
+fn main(ctx: Ctx) {
+    let xs = ["a", "b", "c"]
+    let tot = fold(xs, Ok(0), fn(acc: Result[Int], x: Text) -> Result[Int] {
+        let v = acc?
+        return Ok(v + len(x))
+    })
+    match tot { Ok(n) => { } Err(e) => { } }
+}

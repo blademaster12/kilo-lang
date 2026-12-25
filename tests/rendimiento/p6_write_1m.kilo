@@ -1,0 +1,17 @@
+use io
+
+fn main(ctx: Ctx) {
+    var i = 0
+    var total = 0
+    while i < 1000000 {
+        match write_line(ctx, "linea \(i)") {
+            Ok(n) => { total = total + n }
+            Err(e) => { return }
+        }
+        i = i + 1
+    }
+    match write_line(ctx, "total \(total)") {
+        Ok(n) => { }
+        Err(e) => { }
+    }
+}

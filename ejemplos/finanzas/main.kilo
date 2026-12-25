@@ -1,0 +1,16 @@
+// Funding cada 8 h -> APR anual, repartido en módulos (ejemplos/finanzas/{main,csv,apr}.kilo).
+// Las tres primeras líneas son las de ejemplos/funding.kilo; esta versión añade una cuarta (el APR de 0.0002, de apr.kilo). Se ejecuta con: kilo.py run ejemplos/finanzas/main.kilo
+import "csv.kilo"
+import "apr.kilo"
+
+fn main() {
+    let datos = "BTC,0.0001\nMOVR, -0.01641\n"
+    for l in split(trim(datos), "\n") {
+        match csv.describe(l) {
+            Some(t) => { print(t) }
+            None => { print("línea no válida:", l) }
+        }
+    }
+    print("0.1 + 0.2 =", 0.1 + 0.2)
+    print("APR de 0.0002:", apr.apr(0.0002))
+}

@@ -1,0 +1,24 @@
+use io
+
+fn main(ctx: Ctx) {
+    var errores = 0
+    match write_line(ctx, "no sale") {
+        Ok(n) => { errores = 100 }
+        Err(e) => { errores = errores + 1 }
+    }
+    match read_line(ctx) {
+        Ok(m) => { errores = 100 }
+        Err(e) => { errores = errores + 1 }
+    }
+    match read_file(ctx, "a") {
+        Ok(t) => { errores = 100 }
+        Err(e) => { errores = errores + 1 }
+    }
+    match write_file(ctx, "a", "b") {
+        Ok(n) => { errores = 100 }
+        Err(e) => { errores = errores + 1 }
+    }
+    if errores != 4 {
+        let boom = [1][errores]
+    }
+}

@@ -1,0 +1,83 @@
+// Calculadora de expresiones: enum recursivo, match exhaustivo, Map de variables y '?' para errores
+enum Expr {
+    Num(Dec)
+    Var(Text)
+    Suma(Expr, Expr)
+    Resta(Expr, Expr)
+    Mul(Expr, Expr)
+    Div(Expr, Expr)
+}
+
+fn evalua(e: Expr, vars: Map[Text, Dec]) -> Result[Dec] {
+    match e {
+        Num(n) => {
+            return Ok(n)
+        }
+        Var(nombre) => {
+            match get(vars, nombre) {
+                Some(v) => {
+                    return Ok(v)
+                }
+                None => {
+                    return Err("variable desconocida: " + nombre)
+                }
+            }
+        }
+        Suma(a, b) => {
+            return Ok(evalua(a, vars)? + evalua(b, vars)?)
+        }
+        Resta(a, b) => {
+            return Ok(evalua(a, vars)? - evalua(b, vars)?)
+        }
+        Mul(a, b) => {
+            return Ok(evalua(a, vars)? * evalua(b, vars)?)
+        }
+        Div(a, b) => {
+            let divisor = evalua(b, vars)?
+            if divisor == 0.0 {
+                return Err("división por cero")
+            }
+            return Ok(evalua(a, vars)? / divisor)
+        }
+    }
+}
+
+pure fn muestra(e: Expr) -> Text {
+    match e {
+        Num(n) => {
+            return text(n)
+        }
+        Var(nombre) => {
+            return nombre
+        }
+        Suma(a, b) => {
+            return "(" + muestra(a) + " + " + muestra(b) + ")"
+        }
+        Resta(a, b) => {
+            return "(" + muestra(a) + " - " + muestra(b) + ")"
+        }
+        Mul(a, b) => {
+            return muestra(a) + " * " + muestra(b)
+        }
+        Div(a, b) => {
+            return muestra(a) + " / " + muestra(b)
+        }
+    }
+}
+
+fn main() {
+    let vars = {"precio": 97000.25, "cantidad": 0.5, "comision": 0.001}
+    let bruto = Mul(Var("precio"), Var("cantidad"))
+    let neto = Resta(bruto, Mul(bruto, Var("comision")))
+    let pruebas = [bruto, neto, Div(Num(1.0), Num(3.0)), Div(Num(1.0), Resta(Var("cantidad"), Num(0.5))), Suma(Var("x"), Num(1.0))]
+    for e in pruebas {
+        match evalua(e, vars) {
+            Ok(v) => {
+                print(muestra(e), "=", v)
+            }
+            Err(m) => {
+                print(muestra(e), "-> error:", m)
+            }
+        }
+    }
+}

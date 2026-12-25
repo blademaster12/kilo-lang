@@ -1,0 +1,5 @@
+fn lp(s: Text, n: Int) -> Text {
+    if n == 0 { return s }
+    return lp(s + "x", n - 1)
+}
+fn main() { print(len(lp("", 1000000))) }

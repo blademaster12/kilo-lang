@@ -1,0 +1,7 @@
+fn ign(r: Result[Int]) { }
+fn main() {
+    ign(Ok(1))
+    var r = Ok(1)
+    r = Err("x")
+    print("ok")
+}

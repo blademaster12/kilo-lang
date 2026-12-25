@@ -1,0 +1,9 @@
+struct St { xs: List[Int], n: Int }
+fn step(s: St, k: Int) -> St { return St { xs: set(s.xs, k, k + 1), n: s.n + 1 } }
+fn main() {
+    var xs: List[Int] = []
+    for i in 0..80000 { xs = push(xs, 0) }
+    var st = St { xs: xs, n: 0 }
+    for i in 0..80000 { st = step(st, i) }
+    print(st.n, len(st.xs), st.xs[5])
+}
