@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Batería de pruebas de Kilo.
+"""Batería de pruebas de Tenaxo.
 1) ejemplos con salida exacta (binario endurecido)
 2) los mismos ejemplos con ASan+UBSan (cero comportamiento indefinido)
-3) errores de compilación: cada archivo tests/errores/KXXX_*.kilo debe dar ese código
-4) errores en ejecución: tests/runtime/*.kilo con stderr y código esperados
+3) errores de compilación: cada archivo tests/errores/KXXX_*.tnax debe dar ese código
+4) errores en ejecución: tests/runtime/*.tnax con stderr y código esperados
 5) fuzzing del compilador: nunca traza interna, nunca C inválido
 Uso: python3 tests/run_tests.py [--fuzz N]
 """
 import atexit, json, os, random, shutil, signal, subprocess, sys, tempfile, time
 
-# Todo lo temporal de la batería (y de los kilo.py que lanza, vía TMPDIR) va a una sola carpeta que se borra
+# Todo lo temporal de la batería (y de los tenaxo.py que lanza, vía TMPDIR) va a una sola carpeta que se borra
 # al salir, pase lo que pase: fallo de una prueba, excepción, Ctrl-C, SIGTERM, SIGHUP o SIGQUIT.
 # SIGKILL no se puede capturar: cada carpeta lleva un archivo .owner con el PID y el instante de arranque del
-# proceso dueño, y cada ejecución borra al arrancar las carpetas kilo-tests-* cuyo dueño ya no existe.
+# proceso dueño, y cada ejecución borra al arrancar las carpetas tenaxo-tests-* cuyo dueño ya no existe.
 _OWNER = ".owner"
 
 
@@ -40,7 +40,7 @@ def _clean_orphans(base):
         return
     for n in names:
         d = os.path.join(base, n)
-        if not n.startswith("kilo-tests-") or os.path.islink(d) or not os.path.isdir(d):
+        if not n.startswith("tenaxo-tests-") or os.path.islink(d) or not os.path.isdir(d):
             continue
         try:
             with open(os.path.join(d, _OWNER)) as fh:
@@ -53,7 +53,7 @@ def _clean_orphans(base):
 
 
 _clean_orphans(tempfile.gettempdir())
-_TMP_ROOT = tempfile.mkdtemp(prefix="kilo-tests-")
+_TMP_ROOT = tempfile.mkdtemp(prefix="tenaxo-tests-")
 with open(os.path.join(_TMP_ROOT, _OWNER), "w") as _fh:
     _fh.write(f"{os.getpid()} {_proc_start(os.getpid())}\n")
 atexit.register(shutil.rmtree, _TMP_ROOT, True)
@@ -63,8 +63,8 @@ for _sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
     signal.signal(_sig, lambda n, _f: sys.exit(128 + n))
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# KILO_TEST_TARGET: probar otra copia de kilo.py (p. ej. una versión anterior, para ver qué pruebas la detectan)
-KILO = [sys.executable, os.environ.get("KILO_TEST_TARGET") or os.path.join(ROOT, "kilo.py")]
+# TENAXO_TEST_TARGET: probar otra copia de tenaxo.py (p. ej. una versión anterior, para ver qué pruebas la detectan)
+TENAXO = [sys.executable, os.environ.get("TENAXO_TEST_TARGET") or os.path.join(ROOT, "tenaxo.py")]
 ok = bad = 0
 
 
@@ -78,33 +78,33 @@ def check(name, cond, detail=""):
 
 
 def run(args, stdin=b"", timeout=60):
-    return subprocess.run(KILO + args, input=stdin, capture_output=True, timeout=timeout)
+    return subprocess.run(TENAXO + args, input=stdin, capture_output=True, timeout=timeout)
 
 
 EXPECT = {
-    "hola.kilo": ("", "Hola, soy Kilo\n", 0),
-    "funding.kilo": ("", "BTC  APR: 0.1095 -> pagan los largos\nMOVR APR: -17.96895 -> pagan los cortos\n"
+    "hola.tnax": ("", "Hola, soy Tenaxo\n", 0),
+    "funding.tnax": ("", "BTC  APR: 0.1095 -> pagan los largos\nMOVR APR: -17.96895 -> pagan los cortos\n"
                          "0.1 + 0.2 = 0.3\n", 0),
-    "cartera.kilo": ("", "valor total: 55500.325 | posiciones: 2\nSOL: no está en la cartera\n"
+    "cartera.tnax": ("", "valor total: 55500.325 | posiciones: 2\nSOL: no está en la cartera\n"
                          "no se pudo retirar: saldo insuficiente\nredondeo bancario: 2.0 4.0 -2.0 1.23\n"
                          "lista: [1, 2, 3] texto: hola mundo None\n1/3 = 0.333333333333 | 10/3 entero = 3\n"
                          "BTC      0.5000      48500.12\nETH      2.0000       7000.20\nbtc + eth = 55500.3\n", 0),
-    "entrada.kilo": ("1.5\n2.25\nhola\n-0.75\n\n3.\n", "suma: 3.0 | líneas no válidas: 3\n", 0),
-    "expresiones.kilo": ("", 'precio * cantidad = 48500.125\n(precio * cantidad - precio * cantidad * comision) = 48451.624875\n1.0 / 3.0 = 0.333333333333\n1.0 / (cantidad - 0.5) -> error: división por cero\n(x + 1.0) -> error: variable desconocida: x\n', 0),
-    "funcional.kilo": ("", 'grandes: ["BTC", "ETH"]\ntotal: 57300.325\nneto tras dos comisiones: 57128.54\nordenados por importe: ["SOL", "ETH", "BTC"]\nprimero: Some("btc") None\n', 0),
-    "palabras.kilo": ("btc\neth\nbtc\nsol\n\nbtc\neth\n", 'palabras: 6 | distintas: 3\nbtc 3\neth 2\nsol 1\nmás frecuente: Some(Cuenta{palabra: "btc", veces: 3})\n', 0),
-    "texto.kilo": ("", 'hola Año: len=4 bytes, n+1=4, ok=true\npar: \'Par{clave: "k", valor: 7}\' lista: \'[1, 2, 3]\' nada: \'None\'\n'
+    "entrada.tnax": ("1.5\n2.25\nhola\n-0.75\n\n3.\n", "suma: 3.0 | líneas no válidas: 3\n", 0),
+    "expresiones.tnax": ("", 'precio * cantidad = 48500.125\n(precio * cantidad - precio * cantidad * comision) = 48451.624875\n1.0 / 3.0 = 0.333333333333\n1.0 / (cantidad - 0.5) -> error: división por cero\n(x + 1.0) -> error: variable desconocida: x\n', 0),
+    "funcional.tnax": ("", 'grandes: ["BTC", "ETH"]\ntotal: 57300.325\nneto tras dos comisiones: 57128.54\nordenados por importe: ["SOL", "ETH", "BTC"]\nprimero: Some("btc") None\n', 0),
+    "palabras.tnax": ("btc\neth\nbtc\nsol\n\nbtc\neth\n", 'palabras: 6 | distintas: 3\nbtc 3\neth 2\nsol 1\nmás frecuente: Some(Cuenta{palabra: "btc", veces: 3})\n', 0),
+    "texto.tnax": ("", 'hola Año: len=4 bytes, n+1=4, ok=true\npar: \'Par{clave: "k", valor: 7}\' lista: \'[1, 2, 3]\' nada: \'None\'\n'
                        '[k]ilo [a]b\na ñ b €\ntrue true true true true\n["Manzana", "Zorro", "abeja", "pera", "ñu"]\n'
                        'comillas "Año" y barra \\(n)\n', 0),
-    "pruebas.kilo": ("", "limita(15, 0, 10) = 10\nmedia([1, 2, 4]) = 2.333333333333\n", 0),
-    "io_eco.kilo": ("a\n\nb\r\nñ", "1: a\n2: \n3: b\n4: ñ\n-- 4 líneas\n", 0),
-    "io_csv.kilo": ("", "", 0),
-    "division_cero.kilo": ("", "", 70),
-    "desbordamiento.kilo": ("", "fib 93 no cabe en 64 bits; Kilo para en vez de dar basura:\n", 70),
+    "pruebas.tnax": ("", "limita(15, 0, 10) = 10\nmedia([1, 2, 4]) = 2.333333333333\n", 0),
+    "io_eco.tnax": ("a\n\nb\r\nñ", "1: a\n2: \n3: b\n4: ñ\n-- 4 líneas\n", 0),
+    "io_csv.tnax": ("", "", 0),
+    "division_cero.tnax": ("", "", 70),
+    "desbordamiento.tnax": ("", "fib 93 no cabe en 64 bits; Tenaxo para en vez de dar basura:\n", 70),
 }
 
 
-EXAMPLE_FLAGS = {"io_eco.kilo": ["--allow", "read", "--allow", "write"]}   # io_csv: lo prueba h6_cli con directorios
+EXAMPLE_FLAGS = {"io_eco.tnax": ["--allow", "read", "--allow", "write"]}   # io_csv: lo prueba h6_cli con directorios
 
 
 def examples():
@@ -115,7 +115,7 @@ def examples():
             tag = f"{f}{' (sanitize)' if san else ''}"
             check(tag, r.returncode == code and r.stdout.decode() == out,
                   f"código {r.returncode}, stdout {r.stdout.decode()!r}, stderr {r.stderr.decode()[:300]!r}")
-    r = run(["run", os.path.join(ROOT, "ejemplos", "fibonacci.kilo")])
+    r = run(["run", os.path.join(ROOT, "ejemplos", "fibonacci.tnax")])
     check("fib92", r.stdout.decode().endswith("fib 92 = 7540113804746346429\n"), r.stdout.decode()[-80:])
 
 
@@ -138,7 +138,7 @@ def compile_errors():
 def runtime_errors():
     d = os.path.join(ROOT, "tests", "runtime")
     for f in sorted(os.listdir(d)):
-        if not f.endswith(".kilo"):
+        if not f.endswith(".tnax"):
             continue
         spec = json.load(open(os.path.join(d, f[:-5] + ".json")))
         if spec.get("max_rss_mb"):
@@ -166,7 +166,7 @@ def maxrss_tool():
     """Compila tests/tools/maxrss.c una vez: mide el RSS máximo real del programa (sin la memoria de Python)."""
     global _MAXRSS
     if _MAXRSS is None:
-        out = os.path.join(tempfile.mkdtemp(prefix="kilo-tool-"), "maxrss")
+        out = os.path.join(tempfile.mkdtemp(prefix="tenaxo-tool-"), "maxrss")
         subprocess.run(["gcc", "-O2", "-o", out, os.path.join(ROOT, "tests", "tools", "maxrss.c")], check=True)
         _MAXRSS = out
     return _MAXRSS
@@ -194,7 +194,7 @@ def prog_argv_q(argv):
 
 
 def rss_check(name, path, spec):
-    tmp = tempfile.mkdtemp(prefix="kilo-rss-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-rss-")
     b = run(["build", path, "-o", os.path.join(tmp, "p"), *spec.get("build_flags", [])])
     if b.returncode:
         check(f"rss {name}", False, b.stderr.decode()[:200])
@@ -206,7 +206,7 @@ def rss_check(name, path, spec):
 
 def special():
     """Garantías del binario y del compilador que no son 'entrada -> salida'."""
-    tmp = tempfile.mkdtemp(prefix="kilo-esp-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-esp-")
     ej = os.path.join(ROOT, "ejemplos")
     # 1) endurecimiento + 2) sin autoridad ambiental: símbolos importados por cada binario
     allowed = {"calloc", "free", "malloc", "realloc", "memcpy", "memmove", "__memmove_chk", "memset", "memcmp", "strlen", "strcpy", "snprintf",
@@ -218,7 +218,7 @@ def special():
                "memmem"}      # H5b: find/split/replace (memmem de glibc, tiempo lineal)
     if os.uname().machine != "x86_64":
         allowed |= {"__stack_chk_guard"}        # el canario de la pila: en x86-64 vive en el TLS; en ARM64 es una variable de glibc
-    for f in [x for x in sorted(os.listdir(ej)) if os.path.isfile(os.path.join(ej, x))] + ["finanzas/main.kilo"]:
+    for f in [x for x in sorted(os.listdir(ej)) if os.path.isfile(os.path.join(ej, x))] + ["finanzas/main.tnax"]:
         out = os.path.join(tmp, f.replace("/", "_") + ".bin")
         b = run(["build", os.path.join(ej, f), "-o", out])
         if b.returncode:
@@ -240,20 +240,20 @@ def special():
                        - ({"clock_gettime"} if f.startswith("cli_args") else set()))   # (r6) cli_args mide el tiempo con now_ms
         check(f"sin autoridad ambiental {f}", not extra, f"importa {extra}")
     # 3) límite de CPU de gcc -> K902 (límite rebajado a 1 s solo para la prueba)
-    big = os.path.join(tmp, "grande.kilo")
+    big = os.path.join(tmp, "grande.tnax")
     open(big, "w").write("fn main() {\n    var x = 1\n" + "".join(f"    x = x + {k} * x - x / 3\n" for k in range(3000))
                          + "    print(x)\n}\n")
-    env = dict(os.environ, KILO_TEST_GCC_CPU="1")
-    r = subprocess.run(KILO + ["build", big, "-o", os.path.join(tmp, "g"), "--json"], capture_output=True, env=env,
+    env = dict(os.environ, TENAXO_TEST_GCC_CPU="1")
+    r = subprocess.run(TENAXO + ["build", big, "-o", os.path.join(tmp, "g"), "--json"], capture_output=True, env=env,
                        timeout=300)
     check("K902 por CPU de gcc", r.returncode == 1 and b'"K902"' in r.stdout, f"rc={r.returncode} {r.stdout[:200]!r} {r.stderr[:200]!r}")
     # 4) pila ilimitada -> sigue siendo 'desbordamiento de pila' (70)
     pila = os.path.join(tmp, "pila")
-    run(["build", os.path.join(ROOT, "tests", "runtime", "pila.kilo"), "-o", pila])
+    run(["build", os.path.join(ROOT, "tests", "runtime", "pila.tnax"), "-o", pila])
     r = subprocess.run(["sh", "-c", f"ulimit -s unlimited; exec {pila}"], capture_output=True, timeout=120)
     check("pila ilimitada", r.returncode == 70 and b"desbordamiento de pila" in r.stderr, f"rc={r.returncode} {r.stderr[:200]!r}")
     # 5) tubería cerrada -> 74 (no SIGPIPE)
-    w = os.path.join(tmp, "w.kilo")
+    w = os.path.join(tmp, "w.tnax")
     open(w, "w").write('fn main() {\n    for i in 0..1000000 {\n        print("linea", i)\n    }\n}\n')
     run(["build", w, "-o", os.path.join(tmp, "w")])
     r2 = subprocess.run(["bash", "-c", f"{os.path.join(tmp, 'w')} | head -1 >/dev/null; echo ${{PIPESTATUS[0]}}"],
@@ -261,7 +261,7 @@ def special():
     check("tubería cerrada -> 74", r2.stdout.strip() == b"74", f"código {r2.stdout!r} {r2.stderr[:200]!r}")
     # 6) H1: filtro read_line -> print de 3 millones de líneas con memoria constante (RSS real medido)
     cat = os.path.join(tmp, "cat")
-    run(["build", os.path.join(ROOT, "tests", "runtime", "g1_cat.kilo"), "-o", cat])
+    run(["build", os.path.join(ROOT, "tests", "runtime", "g1_cat.tnax"), "-o", cat])
     for n, extra in ((3_000_000, ""), (200_000, "x" * 3000)):
         kb, code = measure([cat], stdin_cmd=f"yes 'linea de prueba 0123456789{extra}' | head -n {n}")
         check(f"H1 filtro {n} líneas RSS", kb is not None and kb <= 8 * 1024 and code == 0, f"{kb} KB, código {code}")
@@ -321,8 +321,8 @@ def dec_fuzz(n_ops=600, seed=7):
         lines.append(f"    print({expr})")
         expect.append(lit(res))
     lines.append("}")
-    tmp = tempfile.mkdtemp(prefix="kilo-dec-")
-    path = os.path.join(tmp, "dec.kilo")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-dec-")
+    path = os.path.join(tmp, "dec.tnax")
     open(path, "w").write("\n".join(lines) + "\n")
     for san in ([], ["--sanitize"]):
         r = run(["run", path, *san], timeout=600)
@@ -396,8 +396,8 @@ def v03_fuzz(n_cases=120, seed=11):
         expect.append(f"[{', '.join(map(str, cur))}] {sum(cur)} {len(cnt)} [{', '.join(cad(x) for x in cur)}]")
     lines.insert(14, "    let vacia: List[Int] = []")
     lines.append("}")
-    tmp = tempfile.mkdtemp(prefix="kilo-v03f-")
-    path = os.path.join(tmp, "v03.kilo")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-v03f-")
+    path = os.path.join(tmp, "v03.tnax")
     open(path, "w").write("\n".join(lines) + "\n")
     for san in ([], ["--sanitize"]):
         r = run(["run", path, *san], timeout=600)
@@ -527,8 +527,8 @@ def cycle_fuzz(n_cases=60, seed=23):
         expect.append(f"{len(vals)} {sum(vals)}")
         body += lines
     src = "\n".join(pre + body + ["fn main() {"] + [f"    caso{i}()" for i in range(n_cases)] + ["}"]) + "\n"
-    tmp = tempfile.mkdtemp(prefix="kilo-cyc-")
-    path = os.path.join(tmp, "ciclos.kilo")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-cyc-")
+    path = os.path.join(tmp, "ciclos.tnax")
     open(path, "w").write(src)
     for san in ([], ["--sanitize"]):
         r = run(["run", path, *san], timeout=600)
@@ -540,14 +540,14 @@ def cycle_fuzz(n_cases=60, seed=23):
 
 
 def performance():
-    """v0.3 arreglo 3 (M1): pruebas de rendimiento con tiempo límite (tests/rendimiento/*.kilo + .json con
+    """v0.3 arreglo 3 (M1): pruebas de rendimiento con tiempo límite (tests/rendimiento/*.tnax + .json con
     max_secs). Se compila sin --sanitize y se mide solo la ejecución del binario (la mejor de 2). Una regresión
     cuadrática (copia O(n) por push) tarda decenas de segundos o agota la memoria: sale como fallo."""
     import time
     d = os.path.join(ROOT, "tests", "rendimiento")
-    tmp = tempfile.mkdtemp(prefix="kilo-perf-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-perf-")
     for f in sorted(os.listdir(d)):
-        if not f.endswith(".kilo"):
+        if not f.endswith(".tnax"):
             continue
         spec = json.load(open(os.path.join(d, f[:-5] + ".json")))
         exe = os.path.join(tmp, f[:-5])
@@ -556,7 +556,7 @@ def performance():
             check(f"rendimiento/{f}", False, b.stderr.decode()[:200])
             continue
         best, last = None, None
-        pdir = tempfile.mkdtemp(prefix="kilo-perfd-")      # {TMP} en "args": directorio capa de la prueba (H6)
+        pdir = tempfile.mkdtemp(prefix="tenaxo-perfd-")      # {TMP} en "args": directorio capa de la prueba (H6)
         pargs = [a.replace("{TMP}", pdir) for a in spec.get("args", [])]
         for _ in range(2):
             t0 = time.monotonic()
@@ -583,32 +583,32 @@ def performance():
 
 
 def copy_always_ref(tmp):
-    """Versión de referencia de kilo.py que nunca modifica en el sitio ni cede: sin x = push/set/put/remove
+    """Versión de referencia de tenaxo.py que nunca modifica en el sitio ni cede: sin x = push/set/put/remove
     en el sitio, sin prefijo compartido y sin cesión por último uso. Semántica de copia pura."""
-    src = open(os.path.join(ROOT, "kilo.py"), encoding="utf-8").read()
+    src = open(os.path.join(ROOT, "tenaxo.py"), encoding="utf-8").read()
     subs = [('    OWN_UPDATE = {"set": 3, "put": 3, "remove": 2, "push": 2}', "    OWN_UPDATE = {}"),
             ('share = "0" if self.list_may_cycle(t) else "1"', 'share = "0"'),
             ("    CEDE = True ", "    CEDE = False ")]
     for a, b in subs:
         assert src.count(a) == 1, a
         src = src.replace(a, b)
-    p = os.path.join(tmp, "kilo_copia.py")
+    p = os.path.join(tmp, "tenaxo_copia.py")
     open(p, "w", encoding="utf-8").write(src)
     return p
 
 
 def mover_fuzz(n_cases=24, seed=0, steps=30):
-    """Diferencial de la cesión (move): programas de tests/tools/gen_mover.py, salida y código de kilo.py
+    """Diferencial de la cesión (move): programas de tests/tools/gen_mover.py, salida y código de tenaxo.py
     (alternando normal y --sanitize, que además detecta fugas con código 71) frente a la versión que copia
     siempre. Cualquier diferencia es un fallo."""
     sys.path.insert(0, os.path.join(ROOT, "tests", "tools"))
     import gen_mover
-    tmp = tempfile.mkdtemp(prefix="kilo-mv-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-mv-")
     ref = copy_always_ref(tmp)
     from concurrent.futures import ThreadPoolExecutor
 
     def one(s):
-        f = os.path.join(tmp, f"m{s}.kilo")
+        f = os.path.join(tmp, f"m{s}.tnax")
         open(f, "w").write(gen_mover.program(s, steps))
         rr = subprocess.run([sys.executable, ref, "run", f, "--mem-limit=512"], capture_output=True, timeout=600)
         san = ["--sanitize"] if s % 2 else []
@@ -620,13 +620,13 @@ def mover_fuzz(n_cases=24, seed=0, steps=30):
     for s, san, rr, ra, f in res:
         check(f"mover-fuzz semilla {s}{' (sanitize)' if san else ''}",
               rr.returncode == 0 and (ra.returncode, ra.stdout) == (rr.returncode, rr.stdout),
-              f"ref rc={rr.returncode} {rr.stderr.decode()[:200]!r}; kilo rc={ra.returncode} "
+              f"ref rc={rr.returncode} {rr.stderr.decode()[:200]!r}; tenaxo rc={ra.returncode} "
               f"{ra.stderr.decode()[:300]!r} ({f})")
 
 
 def v03_fix3():
     """m2: K080 lleva siempre la pista de instancia cuando el error viene de instanciar una genérica."""
-    tmp = tempfile.mkdtemp(prefix="kilo-fix3-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-fix3-")
     cases = {
         "res_map_maybe": ("fn f[T](x: T) -> Result[Map[T, Int]] {\n    let m: Map[T, Int] = {}\n    return Ok(m)\n}\n"
                           "fn main() {\n    match f(Some(1)) {\n        Ok(m) => { print(len(m)) }\n        Err(e) => { print(e) }\n    }\n}\n",
@@ -638,7 +638,7 @@ def v03_fix3():
                          "fn main() {\n    print(len(f(fn(a: Int) -> Int { return a })))\n}\n", "T = fn(Int) -> Int)"),
     }
     for name, (src, want) in cases.items():
-        p = os.path.join(tmp, name + ".kilo")
+        p = os.path.join(tmp, name + ".tnax")
         open(p, "w").write(src)
         r = run(["check", p, "--json"])
         try:
@@ -654,7 +654,7 @@ def v03_fix4():
     """Arreglo 4: m3 (con --sanitize, la pila desbordada da 70 como el binario normal), m2 (la recursión de cola
     a sí misma es un bucle: 1 M de niveles con acumulador Text y locales gestionados, también con --sanitize),
     M1/m1 (lecturas prestadas y campos de struct: corrección frente a la versión que copia siempre)."""
-    tmp = tempfile.mkdtemp(prefix="kilo-fix4-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-fix4-")
     progs = {
         "inf": ("fn f(n: Int) -> Int { return 1 + f(n + 1) }\nfn main() { print(f(0)) }\n", 70, "desbordamiento de pila"),
         "inf_text": ("fn f(t: Text) -> Text { return \"a\" + f(t + \"b\") }\nfn main() { print(f(\"\")) }\n", 70,
@@ -666,7 +666,7 @@ def v03_fix4():
                        "fn main() { print(len(lp([], 1000000, \"a\"))) }\n", 0, "1000000\n"),
     }
     for name, (src, code, want) in progs.items():
-        f = os.path.join(tmp, name + ".kilo")
+        f = os.path.join(tmp, name + ".tnax")
         open(f, "w").write(src)
         for san in ([], ["--sanitize"]):
             r = run(["run", f, *san], timeout=600)
@@ -682,7 +682,7 @@ def v03_fix4():
             ra = run(["run", f, *san], timeout=600)
             check(f"fix4/{fn_}{' --sanitize' if san else ''}",
                   rr.returncode == 0 and (ra.returncode, ra.stdout) == (rr.returncode, rr.stdout),
-                  f"ref rc={rr.returncode}; kilo rc={ra.returncode} {ra.stderr.decode()[-300:]!r}")
+                  f"ref rc={rr.returncode}; tenaxo rc={ra.returncode} {ra.stderr.decode()[-300:]!r}")
     shutil.rmtree(tmp, True)
 
 
@@ -702,7 +702,7 @@ def fuzz(n):
             b"\"\\(", b"\\(", b")\"", b"[1..2]", b"[0..x]", b"s[", b"..", b"\"a\" < \"b\"", b"use io\n", b"use ", b"Ctx",
             b"fn main(ctx: Ctx) {\n", b"write_line(ctx, ", b"read_line(ctx)", b"read_file(ctx, ", b"write_file(ctx, ",
             b"\"\\(\\(", b"\"\xc3\xa9\"", b"\"../x\"", b"print(\"\\(1)\")"]
-    tmp = tempfile.mkdtemp(prefix="kilo-fuzz-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-fuzz-")
     compiled = 0
     for i in range(n):
         s = bytearray(rnd.choice(seeds))
@@ -717,7 +717,7 @@ def fuzz(n):
             else:
                 a = rnd.randint(0, max(0, len(s) - 20))
                 s[pos:pos] = s[a:a + rnd.randint(1, 20)]
-        p = os.path.join(tmp, f"f{i}.kilo")
+        p = os.path.join(tmp, f"f{i}.tnax")
         open(p, "wb").write(bytes(s))
         r = run(["check", p, "--json"])
         if r.returncode not in (0, 1) or not r.stdout.startswith(b"{"):
@@ -735,7 +735,7 @@ def fuzz(n):
 def v03_fix1():
     """Regresiones de la ronda del árbitro v0.3 H1–H4 (_reports/referee-v03-H1-H4.md)."""
     import time
-    tmp = tempfile.mkdtemp(prefix="kilo-fix1-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-fix1-")
     # fallo 2: tipos que crecen en anchura / cadenas de instancias -> K072 en < 2 s (antes: 77–113 s y K025)
     for f in sorted(os.listdir(os.path.join(ROOT, "tests", "errores"))):
         if f.startswith("K072_v03_fix_"):
@@ -745,16 +745,16 @@ def v03_fix1():
             code = json.loads(r.stdout.decode() or "{}").get("code")
             check(f"fix1/K072 rápido {f}", code == "K072" and dt < 2.0, f"código {code}, {dt:.2f} s")
     # fallo 1: también con --sanitize (las pruebas de runtime ya lo ejecutan normal y con ASan); C sin `x == x`
-    r = run(["c", os.path.join(ROOT, "tests", "runtime", "h5_fix_autocomparacion.kilo")])
+    r = run(["c", os.path.join(ROOT, "tests", "runtime", "h5_fix_autocomparacion.tnax")])
     csrc = r.stdout.decode()
     import re
     csrc = re.sub(r"/\*.*?\*/", "", csrc, flags=re.S)
     selfcmp = re.findall(r"\b(\w+) (==|!=|<=|>=|<|>) \1\b", csrc)
     check("fix1/sin autocomparación literal en el C generado", r.returncode == 0 and not selfcmp, str(selfcmp[:3]))
     # fallo 3: -o no escribible es error de uso (2), nunca K90x
-    src = os.path.join(tmp, "p.kilo")
+    src = os.path.join(tmp, "p.tnax")
     open(src, "w").write("fn main() {\n    print(1)\n}\n")
-    for out in ["/nonexistent/dir/x", tmp, src, "", "/proc/kilo-no"]:
+    for out in ["/nonexistent/dir/x", tmp, src, "", "/proc/tenaxo-no"]:
         r = run(["build", src, "-o", out])
         err = r.stderr.decode()
         check(f"fix1/build -o {out!r}", r.returncode == 2 and "K90" not in err and "no se puede escribir" in err,
@@ -784,10 +784,10 @@ def v03_fix1():
         r = run(["check", src, "--json"])
         got = json.loads(r.stdout.decode()).get("code")
         check(f"fix1/anidamiento {name}", got == want, f"obtenido {got}")
-    # fallo 9: la batería borra sus temporales aunque falle (aquí: un hijo que crea kilo-dec-* y sale con error)
-    sand = tempfile.mkdtemp(prefix="kilo-tmpchk-")
+    # fallo 9: la batería borra sus temporales aunque falle (aquí: un hijo que crea tenaxo-dec-* y sale con error)
+    sand = tempfile.mkdtemp(prefix="tenaxo-tmpchk-")
     code = ("import sys, tempfile; sys.path.insert(0, %r); import run_tests; "
-            "tempfile.mkdtemp(prefix='kilo-dec-'); raise SystemExit(1)" % os.path.join(ROOT, "tests"))
+            "tempfile.mkdtemp(prefix='tenaxo-dec-'); raise SystemExit(1)" % os.path.join(ROOT, "tests"))
     r = subprocess.run([sys.executable, "-c", code], env={**os.environ, "TMPDIR": sand}, capture_output=True, timeout=60)
     left = os.listdir(sand)
     check("fix1/temporales borrados tras un fallo", r.returncode == 1 and left == [], f"rc={r.returncode} quedan {left}")
@@ -795,7 +795,7 @@ def v03_fix1():
     hold = ("import sys, time; sys.path.insert(0, %r); import run_tests; print('ok', flush=True); time.sleep(60)"
             % os.path.join(ROOT, "tests"))
     for sig in (signal.SIGHUP, signal.SIGQUIT, signal.SIGTERM, signal.SIGKILL):
-        sand = tempfile.mkdtemp(prefix="kilo-sig-")
+        sand = tempfile.mkdtemp(prefix="tenaxo-sig-")
         p = subprocess.Popen([sys.executable, "-c", hold], env={**os.environ, "TMPDIR": sand}, stdout=subprocess.PIPE)
         p.stdout.readline()
         before = os.listdir(sand)
@@ -812,8 +812,8 @@ def v03_fix1():
         check(f"N4/temporales tras {signal.Signals(sig).name}", ok_, f"antes {before} después {left} ahora {os.listdir(sand)}")
         shutil.rmtree(sand, True)
     # una carpeta cuyo dueño sigue vivo no se toca
-    sand = tempfile.mkdtemp(prefix="kilo-live-")
-    live = os.path.join(sand, "kilo-tests-vivo")
+    sand = tempfile.mkdtemp(prefix="tenaxo-live-")
+    live = os.path.join(sand, "tenaxo-tests-vivo")
     os.mkdir(live)
     with open(os.path.join(live, _OWNER), "w") as fh:
         fh.write(f"{os.getpid()} {_proc_start(os.getpid())}\n")
@@ -870,10 +870,10 @@ H6_EXPECT_RW = [
 def h6_files():
     """H6: lectura/escritura de archivos solo dentro del directorio capa (path traversal, enlaces simbólicos,
     FIFO, directorios), con las tres combinaciones de capacidades, normal y con --sanitize."""
-    prog = os.path.join(ROOT, "tests", "h6", "archivos.kilo")
+    prog = os.path.join(ROOT, "tests", "h6", "archivos.tnax")
     for san in ([], ["--sanitize"]):
         tag = " (sanitize)" if san else ""
-        base = tempfile.mkdtemp(prefix="kilo-h6-")
+        base = tempfile.mkdtemp(prefix="tenaxo-h6-")
         cap = _h6_tree(base)
         r = run(["run", prog, *san, "--allow", "write", "--allow", f"read:{cap}", "--allow", f"write:{cap}"])
         lines = r.stdout.decode().split("\n\n")[:0] or r.stdout.decode().split("\n")
@@ -892,7 +892,7 @@ def h6_files():
               and os.path.islink(os.path.join(cap, "link.txt")))
         shutil.rmtree(base, True)
         # solo lectura: escribir da K090 (valor), leer funciona
-        base = tempfile.mkdtemp(prefix="kilo-h6-")
+        base = tempfile.mkdtemp(prefix="tenaxo-h6-")
         cap = _h6_tree(base)
         r = run(["run", prog, *san, "--allow", "write", "--allow", f"read:{cap}"])
         got = [l for l in r.stdout.decode().split("\n") if l]
@@ -907,7 +907,7 @@ def h6_files():
               f"rc={r.returncode} {[(a, b) for a, b in zip(got, want) if a != b][:2]}")
         shutil.rmtree(base, True)
         # solo escritura: leer da K090
-        base = tempfile.mkdtemp(prefix="kilo-h6-")
+        base = tempfile.mkdtemp(prefix="tenaxo-h6-")
         cap = _h6_tree(base)
         r = run(["run", prog, *san, "--allow", "write", "--allow", f"write:{cap}"])
         got = [l for l in r.stdout.decode().split("\n") if l]
@@ -918,7 +918,7 @@ def h6_files():
               f"rc={r.returncode} {got[:3]}")
         shutil.rmtree(base, True)
         # capa de escritura distinta de la de lectura
-        base = tempfile.mkdtemp(prefix="kilo-h6-")
+        base = tempfile.mkdtemp(prefix="tenaxo-h6-")
         cap = _h6_tree(base)
         w = os.path.join(base, "fuera")
         r = run(["run", prog, *san, "--allow", "write", "--allow", f"read:{cap}", "--allow", f"write:{w}"])
@@ -929,12 +929,12 @@ def h6_files():
 
 
 def h6_cli():
-    """H6: banderas del binario y de `kilo.py run`; sin banderas nunca hay aborto."""
-    tmp = tempfile.mkdtemp(prefix="kilo-h6cli-")
-    io_p = os.path.join(tmp, "eco.kilo")
+    """H6: banderas del binario y de `tenaxo.py run`; sin banderas nunca hay aborto."""
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h6cli-")
+    io_p = os.path.join(tmp, "eco.tnax")
     open(io_p, "w").write('use io\n\nfn main(ctx: Ctx) {\n    match write_line(ctx, "eco") {\n        Ok(n) => { }\n'
                           '        Err(e) => { }\n    }\n}\n')
-    plain = os.path.join(ROOT, "ejemplos", "hola.kilo")
+    plain = os.path.join(ROOT, "ejemplos", "hola.tnax")
     r = run(["run", io_p])
     check("h6/sin banderas: no escribe y no aborta", r.returncode == 0 and r.stdout == b"" and r.stderr == b"", repr((r.returncode, r.stdout, r.stderr)))
     r = run(["run", io_p, "--allow", "write"])
@@ -946,11 +946,11 @@ def h6_cli():
             ("falta valor", ["--allow"], b"necesita un valor"),
             ("dir vacío", ["--allow", "read:"], b"capacidad no v"),
             ("dos dirs", ["--allow", "read:/tmp", "--allow", "read:/var"], b"solo se admite un directorio"),
-            ("dir inexistente", ["--allow", "read:/no/existe/kilo"], b"no se puede abrir el directorio")]:
+            ("dir inexistente", ["--allow", "read:/no/existe/tenaxo"], b"no se puede abrir el directorio")]:
         r = run(["run", io_p, *args])
         # (dir inexistente lo detecta el binario: el programa de eco no usa archivos y no lo abre)
         if name == "dir inexistente":
-            fp = os.path.join(tmp, "f.kilo")
+            fp = os.path.join(tmp, "f.tnax")
             open(fp, "w").write('use io\n\nfn main(ctx: Ctx) {\n    match read_file(ctx, "x") {\n        Ok(t) => { }\n        Err(e) => { }\n    }\n}\n')
             r = run(["run", fp, *args])
         check(f"h6/uso: {name}", r.returncode == 2 and want_msg in r.stderr, repr((r.returncode, r.stderr[:120])))
@@ -969,7 +969,7 @@ def h6_cli():
     hb = os.path.join(tmp, "hola_bin")
     run(["build", plain, "-o", hb])
     r = subprocess.run([hb, "--allow", "read"], capture_output=True, timeout=30)
-    check("h6/binario sin use io ignora banderas", r.returncode == 0 and r.stdout == b"Hola, soy Kilo\n", repr(r.stdout))
+    check("h6/binario sin use io ignora banderas", r.returncode == 0 and r.stdout == b"Hola, soy Tenaxo\n", repr(r.stdout))
     # importaciones: sin archivos no importa open/openat/fstat/...; con archivos, solo las de E/S de archivos
     def imports(binpath):
         syms = subprocess.run(["nm", "-D", "--undefined-only", binpath], capture_output=True, text=True).stdout.split()
@@ -980,7 +980,7 @@ def h6_cli():
     im = imports(b)
     check("h6/imports: io sin archivos no importa open/fstat/...", not (im & (files_only - {"memchr", "strchr", "__errno_location", "close", "read"}))
           and not (im & nets), str(sorted(im & (files_only | nets))))
-    fp = os.path.join(ROOT, "tests", "h6", "archivos.kilo")
+    fp = os.path.join(ROOT, "tests", "h6", "archivos.tnax")
     fb = os.path.join(tmp, "arch_bin")
     run(["build", fp, "-o", fb])
     im = imports(fb)
@@ -991,14 +991,14 @@ def h6_cli():
     os.mkdir(datos); os.mkdir(salida)
     open(os.path.join(datos, "cartera.csv"), "w").write("BTC,2,43000.5\nETH,10,2250.25\nSOL,100,98.4\n")
     for san in ([], ["--sanitize"]):
-        r = run(["run", os.path.join(ROOT, "ejemplos", "io_csv.kilo"), *san, "--allow", "write", "--allow", f"read:{datos}", "--allow", f"write:{salida}"])
+        r = run(["run", os.path.join(ROOT, "ejemplos", "io_csv.tnax"), *san, "--allow", "write", "--allow", f"read:{datos}", "--allow", f"write:{salida}"])
         check(f"h6/ejemplo io_csv{' (sanitize)' if san else ''}", r.returncode == 0 and r.stdout == b"total 118343.5 (89 bytes escritos)\n"
               and open(os.path.join(salida, "resumen.txt")).read() == "BTC,2,43000.5 -> 86001.0\nETH,10,2250.25 -> 22502.5\nSOL,100,98.4 -> 9840.0\ntotal 118343.5\n",
               repr((r.returncode, r.stdout, r.stderr[:100])))
     open(os.path.join(datos, "cartera.csv"), "w").write("BTC,2,43000.5\nmal,formada\n")
-    r = run(["run", os.path.join(ROOT, "ejemplos", "io_csv.kilo"), "--allow", "write", "--allow", f"read:{datos}", "--allow", f"write:{salida}"])
+    r = run(["run", os.path.join(ROOT, "ejemplos", "io_csv.tnax"), "--allow", "write", "--allow", f"read:{datos}", "--allow", f"write:{salida}"])
     check("h6/ejemplo io_csv línea mal formada -> Err como valor", r.returncode == 0 and r.stdout == "error: línea mal formada: mal,formada\n".encode(), repr(r.stdout))
-    r = run(["run", os.path.join(ROOT, "ejemplos", "io_csv.kilo"), "--allow", "write", "--allow", f"read:{os.path.join(tmp, 'nodir')}"])
+    r = run(["run", os.path.join(ROOT, "ejemplos", "io_csv.tnax"), "--allow", "write", "--allow", f"read:{os.path.join(tmp, 'nodir')}"])
     check("h6/directorio capa inexistente -> uso (2)", r.returncode == 2 and b"no se puede abrir el directorio" in r.stderr, repr((r.returncode, r.stderr[:100])))
     shutil.rmtree(tmp, True)
 
@@ -1007,7 +1007,7 @@ def h6_traversal_fuzz(n=300, seed=77):
     """H6: rutas aleatorias contra el directorio capa. Invariantes: el contenido de 'secreto.txt' (fuera de la capa)
     NO aparece nunca; ninguna ruta con '..', absoluta o con enlace simbólico da OK; los archivos legítimos sí."""
     rnd = random.Random(seed)
-    base = tempfile.mkdtemp(prefix="kilo-h6f-")
+    base = tempfile.mkdtemp(prefix="tenaxo-h6f-")
     cap = _h6_tree(base)
     comps = ["..", ".", "sub", "in.txt", "s.txt", "link.txt", "linkdir", "", "unicode.txt", "é", "a", "..", "fifo", "vacio.txt"]
     paths = []
@@ -1022,7 +1022,7 @@ def h6_traversal_fuzz(n=300, seed=77):
     for pth in paths:
         src.append(f'    rd(ctx, "{pth}")')
     src.append('}')
-    kp = os.path.join(base, "trav.kilo")
+    kp = os.path.join(base, "trav.tnax")
     open(kp, "w").write("\n".join(src) + "\n")
 
     def model(pth):
@@ -1062,7 +1062,7 @@ def h5_fuzz(n=250, seed=5):
     """H5: Text de Unicode aleatorio: s[a..b] y el orden de Text contra Python (bytes UTF-8), e interpolación."""
     rnd = random.Random(seed)
     alpha = ["a", "b", "Z", " ", "é", "ñ", "€", "😀", "ß", "\0", "0", "~"]
-    tmp = tempfile.mkdtemp(prefix="kilo-h5f-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h5f-")
 
     def lit(t):
         return '"' + "".join("\\0" if c == "\0" else c for c in t) + '"'
@@ -1086,7 +1086,7 @@ def h5_fuzz(n=250, seed=5):
         xb, yb = x.encode(), y.encode()
         want.append(f"{str(xb < yb).lower()} {str(xb <= yb).lower()} {str(xb > yb).lower()} {str(xb >= yb).lower()}".encode())
     lines.append("}")
-    kp = os.path.join(tmp, "h5f.kilo")
+    kp = os.path.join(tmp, "h5f.tnax")
     open(kp, "w").write("\n".join(lines) + "\n")
     for san in ([], ["--sanitize"]):
         r = run(["run", kp, *san], timeout=300)
@@ -1108,7 +1108,7 @@ def h5_fuzz(n=250, seed=5):
         a = rnd.choice(offs)
         for hi, lo in ((f"{a}", "0"), ("0", None)):
             pass
-        kp2 = os.path.join(tmp, f"c{cnt}.kilo")
+        kp2 = os.path.join(tmp, f"c{cnt}.tnax")
         cnt += 1
         open(kp2, "w").write(f"fn main() {{\n    let t = {lit(t)}\n    let i = {a}\n    print(t[0..i])\n}}\n")
         r = run(["run", kp2])
@@ -1116,7 +1116,7 @@ def h5_fuzz(n=250, seed=5):
     shutil.rmtree(tmp, True)
 
 
-V02 = os.path.join(ROOT, "_backups", "kilo.py.v02-final")
+V02 = os.path.join(ROOT, "_backups", "tenaxo.py.v02-final")
 # nombres que v0.2 permitía como identificadores y que H5/H6 no pueden quitar en programas sin `use io`
 COMPAT_V02 = [
     ('fn main() {\n    let write = 1\n    let use = 2\n    let io = 3\n    var read_file = 4\n    print(write + use + io + read_file)\n}\n'),
@@ -1140,7 +1140,7 @@ def v02_diff(n_mut=160, seed=202):
     corpus = []   # (nombre, bytes, stdin)
     for d in ("ejemplos", os.path.join("tests", "runtime")):
         for f in sorted(os.listdir(os.path.join(ROOT, d))):
-            if f.endswith(".kilo") and not (d.endswith("runtime") and f.startswith(("h1_", "h2_", "h3_", "h4_", "n1_", "m1_", "h5_", "h6_", "h5b_", "h6b_", "r2_", "r3_"))):
+            if f.endswith(".tnax") and not (d.endswith("runtime") and f.startswith(("h1_", "h2_", "h3_", "h4_", "n1_", "m1_", "h5_", "h6_", "h5b_", "h6b_", "r2_", "r3_"))):
                 spec = os.path.join(ROOT, d, f[:-5] + ".json")
                 stdin = stdin_of(json.load(open(spec))) if os.path.exists(spec) else b""
                 corpus.append((f"{d}/{f}", open(os.path.join(ROOT, d, f), "rb").read(), stdin))
@@ -1160,18 +1160,18 @@ def v02_diff(n_mut=160, seed=202):
                 a = rnd.randint(0, max(0, len(b) - 1))
                 del b[a:a + rnd.randint(1, 6)]
         corpus.append((f"mut{i}", bytes(b), b"1\n2\nx\n"))
-    tmp = tempfile.mkdtemp(prefix="kilo-diff-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-diff-")
     same = rej = conv = 0
     declared = []
     for name, src, stdin in corpus:
-        p = os.path.join(tmp, "p.kilo")
+        p = os.path.join(tmp, "p.tnax")
         open(p, "wb").write(src)
         r2 = subprocess.run([sys.executable, V02, "check", p, "--json"], capture_output=True, timeout=120)
-        rn = subprocess.run(KILO + ["check", p, "--json"], capture_output=True, timeout=120)
+        rn = subprocess.run(TENAXO + ["check", p, "--json"], capture_output=True, timeout=120)
         if r2.returncode == 0:
             conv += 1
             o2 = subprocess.run([sys.executable, V02, "run", p], input=stdin, capture_output=True, timeout=120)
-            on = subprocess.run(KILO + ["run", p], input=stdin, capture_output=True, timeout=120)
+            on = subprocess.run(TENAXO + ["run", p], input=stdin, capture_output=True, timeout=120)
             good = (o2.returncode, o2.stdout) == (on.returncode, on.stdout)
             if not good and b"-(-9223372036854775808)" in src:
                 # (auditoría global B1, declarado en §7) la v0.2 también descartaba el signo exterior: daba INT64_MIN con código 0.
@@ -1272,18 +1272,18 @@ def v02_gen_diff(n=120, seed=31):
     if not os.path.exists(V02):
         return
     rnd = random.Random(seed)
-    tmp = tempfile.mkdtemp(prefix="kilo-gen02-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-gen02-")
     conv = 0
     for i in range(n):
         src = gen_v02_program(rnd)
-        p = os.path.join(tmp, f"g{i}.kilo")
+        p = os.path.join(tmp, f"g{i}.tnax")
         open(p, "w").write(src)
         o2 = subprocess.run([sys.executable, V02, "run", p], capture_output=True, timeout=120)
         if o2.returncode in (1, 3):      # v0.2 no lo compila (error, o K901 interno suyo): no converge, no se compara
-            on = subprocess.run(KILO + ["check", p, "--json"], capture_output=True, timeout=120)
+            on = subprocess.run(TENAXO + ["check", p, "--json"], capture_output=True, timeout=120)
             continue
         conv += 1
-        on = subprocess.run(KILO + ["run", p], capture_output=True, timeout=120)
+        on = subprocess.run(TENAXO + ["run", p], capture_output=True, timeout=120)
         check(f"diferencial v0.2 generado g{i}", (o2.returncode, o2.stdout) == (on.returncode, on.stdout),
               f"v0.2 rc={o2.returncode} {o2.stdout[:100]!r} {o2.stderr[:100]!r}; actual rc={on.returncode} {on.stdout[:100]!r} {on.stderr[:100]!r}")
     check("diferencial v0.2 generado: converge una parte útil", conv >= n // 3, f"{conv}/{n}")
@@ -1296,16 +1296,16 @@ def h56_fuzz(n=160, seed=909):
     y h6_*). Todo programa debe dar K### limpio (rc 0/1), compilar el C que genera y, si se ejecuta con todas las
     capacidades dentro de un directorio vacío, terminar con 0/70/74 (nunca 71, nunca señal, nunca K901/K9xx)."""
     rnd = random.Random(seed)
-    srcs = [os.path.join(ROOT, "ejemplos", f) for f in ("io_eco.kilo", "io_csv.kilo", "texto.kilo")]
-    srcs.append(os.path.join(ROOT, "tests", "h6", "archivos.kilo"))
+    srcs = [os.path.join(ROOT, "ejemplos", f) for f in ("io_eco.tnax", "io_csv.tnax", "texto.tnax")]
+    srcs.append(os.path.join(ROOT, "tests", "h6", "archivos.tnax"))
     d = os.path.join(ROOT, "tests", "runtime")
-    srcs += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(".kilo") and f.startswith(("h5_", "h6_"))]
+    srcs += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(".tnax") and f.startswith(("h5_", "h6_"))]
     seeds = [open(x, "rb").read() for x in srcs]
     junk = [b"\"\\(", b"\\(", b")\"", b"[1..2]", b"[0..x]", b"[a..b]", b"..", b"\"\\(1 + 1)\"", b"\"a\" < \"b\"", b"use io\n",
             b"Ctx", b"(ctx", b"ctx, ", b"write_line(ctx, ", b"read_line(ctx)", b"read_file(ctx, ", b"write_file(ctx, ",
             b"\"../x\"", b"\"/etc/x\"", b"\"a/b\"", b"\"\\0\"", b"\"\xc3\xa9\"", b"\"\xf0\x9f\x98\x80\"", b"match ", b"Ok(", b"Err(",
             b"Some(", b"None", b"?", b"let ", b"len(", b"text(", b"\n", b"{", b"}", b"(", b")", b"x", b"1", b"-1", b"\"", b","]
-    tmp = tempfile.mkdtemp(prefix="kilo-h56f-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h56f-")
     run_dir = os.path.join(tmp, "cap")
     os.mkdir(run_dir)
     compiled = ran = 0
@@ -1332,7 +1332,7 @@ def h56_fuzz(n=160, seed=909):
                 a_ = rnd.randint(0, len(toks) - 1)
                 del toks[a_:a_ + rnd.randint(1, 3)]
         b = bytearray(b"".join(toks))
-        p = os.path.join(tmp, f"f{i}.kilo")
+        p = os.path.join(tmp, f"f{i}.tnax")
         open(p, "wb").write(bytes(b))
         c = run(["check", p, "--json"])
         if c.returncode not in (0, 1) or not c.stdout.startswith(b"{"):
@@ -1378,7 +1378,7 @@ def h5_cmp_fuzz(n_prog=8, seed=4242):
     gcc daba K901 (-Werror=stringop-overread en kt_cmp) en ~10 % de estos programas."""
     rnd = random.Random(seed)
     alpha = ["a", "b", "z", "é", "€", "😀", " ", "0", "~", "ñ"]
-    tmp = tempfile.mkdtemp(prefix="kilo-h5cmp-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h5cmp-")
     for pi in range(n_prog):
         bases = ["".join(rnd.choice(alpha) for _ in range(rnd.randint(0, 8))) for _ in range(6)]
         lines = ["fn main() {"]
@@ -1428,7 +1428,7 @@ def h5_cmp_fuzz(n_prog=8, seed=4242):
         for bb in exp_m:
             out.append(bb + b"='Some(" + str(exp_m[bb]).encode() + b")'")
         lines.append("}")
-        kp = os.path.join(tmp, f"c{pi}.kilo")
+        kp = os.path.join(tmp, f"c{pi}.tnax")
         open(kp, "w").write("\n".join(lines) + "\n")
         want = b"".join(x + b"\n" for x in out)
         for san in ([], ["--sanitize"]) if pi % 2 == 0 else ([],):
@@ -1567,7 +1567,7 @@ fn main(ctx: Ctx) {
 def h56_fix1():
     """Ronda r1 de H5+H6 (_reports/referee-v03-H5-H6.md): M1 (UTF-8), m1–m6 y observaciones baratas."""
     import threading
-    tmp = tempfile.mkdtemp(prefix="kilo-h56r1-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h56r1-")
     # ---------- M1: byte_at / char_len y validación de la entrada
     rnd = random.Random(808)
     pieces = [b"a", b"Z", b" ", "é".encode(), "€".encode(), "😀".encode(), b"\xc3", b"\x80", b"\xe2\x82", b"\xf0\x9f\x98",
@@ -1575,7 +1575,7 @@ def h56_fix1():
               b"\xed\x9f\xbf", b"\xf4\x8f\xbf\xbf", b"\xc2\x80", b"\xdf\xbf"]
     lines_in = [b"".join(rnd.choice(pieces) for _ in range(rnd.randint(0, 6))) for _ in range(300)]
     stdin = b"\n".join(lines_in) + b"\n"
-    p1 = os.path.join(tmp, "u8.kilo")
+    p1 = os.path.join(tmp, "u8.tnax")
     open(p1, "w").write(U8_PLAIN)
     want = []
     for ln in lines_in:
@@ -1591,7 +1591,7 @@ def h56_fix1():
         bad = [(g[:60], w[:60]) for g, w in zip(got, want) if g != w]
         check(f"M1 char_len/byte_at = modelo UTF-8 estricto, 300 líneas con bytes no válidos{' (sanitize)' if san else ''}",
               r.returncode == 0 and len(got) == len(want) and not bad, f"rc={r.returncode} {len(got)}/{len(want)} {bad[:2]} {r.stderr.decode()[:150]!r}")
-    p2 = os.path.join(tmp, "u8io.kilo")
+    p2 = os.path.join(tmp, "u8io.tnax")
     open(p2, "w").write(U8_IO)
     msg93 = "K093: la línea no es UTF-8 válido; se descartó".encode()
     want = []
@@ -1617,13 +1617,13 @@ def h56_fix1():
     r = run(["run", p2, "--allow", "read", "--allow", "write"], big16, timeout=300)
     check("m3 línea de exactamente 16 MiB (+\\r) con use io: Ok", r.returncode == 0 and r.stdout.startswith(b"ok 16777216 xxx") and r.stdout.endswith(b"\nok 2 ok\nfin\n"),
           f"rc={r.returncode} {r.stdout[:40]!r}")
-    pl = os.path.join(tmp, "plain_big.kilo")
+    pl = os.path.join(tmp, "plain_big.tnax")
     open(pl, "w").write('fn main() {\n    match read_line() {\n        Some(l) => { print(len(l)) }\n        None => { print("eof") }\n    }\n}\n')
     r = run(["run", pl], big, timeout=300)
     check("m3 read_line() de v0.2 (sin use io) con línea > 16 MiB: sigue abortando (70)", r.returncode == 70 and b"demasiado larga" in r.stderr, f"{r.returncode} {r.stderr[:100]!r}")
     datos, salida = os.path.join(tmp, "datos"), os.path.join(tmp, "salida")
     os.mkdir(datos); os.mkdir(salida)
-    csv = os.path.join(ROOT, "ejemplos", "io_csv.kilo")
+    csv = os.path.join(ROOT, "ejemplos", "io_csv.tnax")
     flags = ["--allow", "write", "--allow", f"read:{datos}", "--allow", f"write:{salida}"]
     open(os.path.join(datos, "cartera.csv"), "wb").write("BTC,1,10.5\nSOCIÉTÉ,2,3.0\n😀,1,1.5\n".encode())
     exp_res = "BTC,1,10.5 -> 10.5\nSOCIÉTÉ,2,3.0 -> 6.0\n😀,1,1.5 -> 1.5\ntotal 18.0\n".encode()
@@ -1639,60 +1639,60 @@ def h56_fix1():
     open(os.path.join(datos, "cartera.csv"), "wb").write("BTC,1,10.5\nSOCIÉTÉ,dos,3.0\n".encode())
     r = run(["run", csv, *flags])
     check("M1 io_csv: datos malos con nombre no ASCII", r.returncode == 0 and r.stdout == "error: cantidad no válida en SOCIÉTÉ\n".encode(), repr(r.stdout))
-    r = run(["run", os.path.join(ROOT, "ejemplos", "io_eco.kilo"), "--allow", "read", "--allow", "write"], b"uno\n\xff\xfe\ndos\n")
+    r = run(["run", os.path.join(ROOT, "ejemplos", "io_eco.tnax"), "--allow", "read", "--allow", "write"], b"uno\n\xff\xfe\ndos\n")
     check("M1 io_eco con una línea no válida: la descarta y sigue",
           r.returncode == 0 and r.stdout == "1: uno\n2: <línea descartada: K093: la línea no es UTF-8 válido; se descartó>\n3: dos\n-- 3 líneas\n".encode(),
           repr((r.returncode, r.stdout, r.stderr[:100])))
-    # ---------- m5: kilo.py rechaza lo que no entiende
-    hola = os.path.join(ROOT, "ejemplos", "hola.kilo")
+    # ---------- m5: tenaxo.py rechaza lo que no entiende
+    hola = os.path.join(ROOT, "ejemplos", "hola.tnax")
     for name, args in [("argumento suelto", ["run", hola, "extra"]), ("errata --alow=write", ["run", hola, "--alow=write"]),
                        ("opción desconocida en check", ["check", hola, "--verbose"]), ("argumento suelto en check", ["check", hola, "x"]),
                        ("build con argumento suelto", ["build", hola, "-o", os.path.join(tmp, "b"), "x"])]:
         r = run(args)
-        check(f"m5 kilo.py {name} -> 2", r.returncode == 2 and r.stdout == b"", repr((r.returncode, r.stderr[:80])))
+        check(f"m5 tenaxo.py {name} -> 2", r.returncode == 2 and r.stdout == b"", repr((r.returncode, r.stderr[:80])))
     r = run(["run", hola, "--sanitize"])
-    check("m5 las opciones conocidas siguen valiendo", r.returncode == 0 and r.stdout == b"Hola, soy Kilo\n")
+    check("m5 las opciones conocidas siguen valiendo", r.returncode == 0 and r.stdout == b"Hola, soy Tenaxo\n")
     # ---------- m6: posiciones y límites
-    p = os.path.join(tmp, "neg.kilo")
+    p = os.path.join(tmp, "neg.tnax")
     open(p, "w").write('fn main() { print("abc"[-1..2]) }\n')
     r = run(["check", p, "--json"])
     check("m6 \"abc\"[-1..2] se rechaza al compilar (K083)", r.returncode == 1 and json.loads(r.stdout)["code"] == "K083", r.stdout[:100])
-    p = os.path.join(tmp, "neg2.kilo")
+    p = os.path.join(tmp, "neg2.tnax")
     open(p, "w").write('fn main() { print("abc"[0..-0]) }\n')
     check("m6 \"abc\"[0..-0] (literales con - delante) compila y da vacío", run(["run", p]).stdout == b"\n")
     for n, want_ok in ((33, True), (34, False)):
         src = '"x"'
         for _ in range(n - 1):
             src = '"\\(' + src + ')"'
-        p = os.path.join(tmp, f"n{n}.kilo")
+        p = os.path.join(tmp, f"n{n}.tnax")
         open(p, "w").write(f"fn main() {{\n    print({src})\n}}\n")
         r = run(["check", p, "--json"])
         got = json.loads(r.stdout)
         check(f"m6 K016: {n} textos con interpolación anidados {'compilan' if want_ok else 'dan K016'}",
               r.returncode == 0 if want_ok else (r.returncode == 1 and got["code"] == "K016"), r.stdout[:100])
     body = '"' + "".join("\\(x + x + x + x + x + x + x + x + x + x)" for _ in range(11000)) + '"'
-    p = os.path.join(tmp, "tok.kilo")
+    p = os.path.join(tmp, "tok.tnax")
     open(p, "w").write(f"fn main() {{\n    let x = 1\n    print({body})\n}}\n")
     r = run(["check", p, "--json"])
     got = json.loads(r.stdout) if r.stdout else {}
     check("m6 K024 dentro de una interpolación se señala en su línea (no en 1:1)", got.get("code") == "K024" and got.get("line") == 3, r.stdout[:150])
     # ---------- m1/m2: usos válidos (los errores están en tests/errores/K086_* y K055_*)
-    ok_io = os.path.join(tmp, "okio.kilo")
+    ok_io = os.path.join(tmp, "okio.tnax")
     open(ok_io, "w").write(OK_IO)
     r = run(["run", ok_io, "--allow", "write"])
     check("m2 los Result leídos (match, retorno, captura en lambda) siguen compilando y funcionan",
           r.returncode == 0 and r.stdout == b"a\nb\nok 2 1\n7\nh 2\n", repr((r.returncode, r.stdout, r.stderr[:200])))
-    plain = os.path.join(tmp, "plain_res.kilo")
+    plain = os.path.join(tmp, "plain_res.tnax")
     open(plain, "w").write('fn f() -> Result[Int] { return Ok(1) }\nfn main() {\n    let r = f()\n    print("sin use io, un Result sin leer compila (v0.2)")\n}\n')
     r = run(["run", plain])
     check("m2 sin `use io` un Result sin leer sigue compilando (compatibilidad v0.2)", r.returncode == 0, repr(r.stderr[:100]))
     # ---------- m4 (permiso x), o1 (enlace duro), o3 (FIFO con lector), o2 (O_NOCTTY/O_PATH en el C)
-    wf = os.path.join(tmp, "wf.kilo")
+    wf = os.path.join(tmp, "wf.tnax")
     open(wf, "w").write(WF_IO)
     wb = os.path.join(tmp, "wf_bin")
     run(["build", wf, "-o", wb])
     # el árbol de la prueba de «nobody» va en /tmp: el TMPDIR de la batería puede colgar de un /root que nobody no atraviesa
-    nt = tempfile.mkdtemp(prefix="kilo-nobody-", dir="/tmp")
+    nt = tempfile.mkdtemp(prefix="tenaxo-nobody-", dir="/tmp")
     os.chmod(nt, 0o755)
     wb2 = os.path.join(nt, "wf_bin")
     shutil.copy(wb, wb2)
@@ -1756,7 +1756,7 @@ def h56_fix1():
         pass
     th.join(2)
     shutil.rmtree(nt, True)
-    cc = subprocess.run([sys.executable, os.path.join(ROOT, "kilo.py"), "c", wf], capture_output=True, text=True).stdout
+    cc = subprocess.run([sys.executable, os.path.join(ROOT, "tenaxo.py"), "c", wf], capture_output=True, text=True).stdout
     check("o2 el C generado abre con O_NOFOLLOW|O_NOCTTY y las carpetas con O_PATH",
           "O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK | O_NOCTTY" in cc and "O_PATH | O_DIRECTORY | O_NOFOLLOW" in cc)
     shutil.rmtree(tmp, True)
@@ -1767,7 +1767,7 @@ def h56_fix2():
     char_len, más fuzz6 del árbitro), m1-r2 (K055: variable sobrescrita sin leer, parámetro Result sin leer), m2-r2 (read_file sobre
     una FIFO no la abre), opciones repetidas/sin efecto y io_csv con CRLF, líneas vacías y BOM."""
     import threading
-    tmp = tempfile.mkdtemp(prefix="kilo-h56r2-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h56r2-")
     tools = os.path.join(ROOT, "tests", "tools")
     # ---------- M1-r2: fuzz de recortes y recorridos (modelo de Python), normal y --sanitize; fuzz6 del árbitro
     for nm, args in (("fuzz7 recortes/recorridos con char_len", [os.path.join(tools, "fuzz7.py"), "60", "7000", os.path.join(tmp, "f7")]),
@@ -1786,12 +1786,12 @@ def h56_fix2():
         "sin use io un parámetro Result sin leer compila (v0.2)": 'fn ign(r: Result[Int]) {\n}\nfn main() {\n    ign(Ok(1))\n    print(1)\n}\n',
     }
     for nm, src in ok_progs.items():
-        pth = os.path.join(tmp, "k55ok.kilo")
+        pth = os.path.join(tmp, "k55ok.tnax")
         open(pth, "w").write(src)
         r = run(["check", pth])
         check(f"r2/K055 válido: {nm}", r.returncode == 0, (r.stdout + r.stderr)[:300])
     # ---------- m2-r2: read_file sobre una FIFO no la abre: un escritor bloqueado en open(FIFO, O_WRONLY) no se desbloquea
-    wf = os.path.join(tmp, "rf.kilo")
+    wf = os.path.join(tmp, "rf.tnax")
     main_old = ('    rd(ctx, "xdir/f.txt")\n    wr(ctx, "xdir/g.txt", "nuevo")\n    wr(ctx, "duro.txt", "PWNED")\n'
                 '    wr(ctx, "fifo", "x")\n    wr(ctx, "sub", "x")\n    wr(ctx, "link.txt", "x")')
     assert main_old in WF_IO
@@ -1841,21 +1841,21 @@ def h56_fix2():
     check("r2/m2 el escritor que esperaba termina sin EPIPE cuando llega un lector real", state["opened"] and not state["epipe"] and got == b"x", str((state, got)))
     signal.signal(signal.SIGPIPE, old_sigpipe)
     # ---------- observaciones: opciones repetidas o sin efecto -> 2; io_csv con CRLF/vacías/BOM
-    hola = os.path.join(ROOT, "ejemplos", "hola.kilo")
+    hola = os.path.join(ROOT, "ejemplos", "hola.tnax")
     for nm, a in (("--json repetida", ["check", hola, "--json", "--json"]), ("--sanitize repetida", ["run", hola, "--sanitize", "--sanitize"]),
                   ("--mem-limit repetida (valores distintos)", ["build", hola, "--mem-limit=16", "--mem-limit=32", "-o", os.path.join(tmp, "x")]),
                   ("--debug repetida", ["run", hola, "--debug", "--debug"]),
                   ("check --sanitize (sin efecto)", ["check", hola, "--sanitize"]), ("check --mem-limit=16 (sin efecto)", ["check", hola, "--mem-limit=16"]),
                   ("c --debug (sin efecto)", ["c", hola, "--debug"]), ("--allow repetida", ["run", hola, "--allow", "read", "--allow", "read"])):
         r = run(a)
-        check(f"r2/opciones: {nm} -> rc 2 con mensaje", r.returncode == 2 and b"kilo:" in r.stderr, repr((r.returncode, r.stderr[:100])))
+        check(f"r2/opciones: {nm} -> rc 2 con mensaje", r.returncode == 2 and b"tenaxo:" in r.stderr, repr((r.returncode, r.stderr[:100])))
     r = run(["check", hola, "--json"])
     check("r2/opciones: check --json sigue valiendo", r.returncode == 0 and b'"ok": true' in r.stdout)
     r = run(["build", hola, "--mem-limit=16", "--sanitize", "-o", os.path.join(tmp, "ok1")])
     check("r2/opciones: build --mem-limit --sanitize sigue valiendo", r.returncode == 0, r.stderr[:100])
     datos, salida = os.path.join(tmp, "datos"), os.path.join(tmp, "salida")
     os.mkdir(datos); os.mkdir(salida)
-    csv = os.path.join(ROOT, "ejemplos", "io_csv.kilo")
+    csv = os.path.join(ROOT, "ejemplos", "io_csv.tnax")
     for nm, data in (("CRLF", b"BTC,2,43000.5\r\nETH,10,2250.25\r\nSOL,100,98.4\r\n"),
                      ("líneas vacías", b"\nBTC,2,43000.5\n\nETH,10,2250.25\n\n\nSOL,100,98.4\n\n"),
                      ("BOM + CRLF + vacías", b"\xef\xbb\xbfBTC,2,43000.5\r\n\r\nETH,10,2250.25\r\nSOL,100,98.4"),
@@ -1873,7 +1873,7 @@ def h56_fifo_race(tmp):
     import threading
     swap = os.path.join(tmp, "swap")
     if subprocess.run(["gcc", "-O2", "-o", swap, os.path.join(ROOT, "tests", "tools", "swap.c")], capture_output=True).returncode == 0:
-        wk = os.path.join(tmp, "rr.kilo")
+        wk = os.path.join(tmp, "rr.tnax")
         open(wk, "w").write('use io\nfn main(ctx: Ctx) {\n    var i = 0\n    var ok = 0\n    while i < 30000 {\n'
                             '        match read_file(ctx, "f.txt") { Ok(t) => { ok = ok + 1 } Err(e) => { } }\n'
                             '        match write_file(ctx, "w.txt", "Q") { Ok(n) => { ok = ok + 1 } Err(e) => { } }\n'
@@ -1941,9 +1941,9 @@ def h56_fix3():
     en tests/k55 + rejilla y fuzz con oráculo), m2-r3 (lambdas con elementos prestados), m1-r3 (carrera FIFO con renameat2 en
     lectura y escritura), opciones (--mem-limit con dígitos no ASCII, --debug en el uso) e io_csv (BOM, desbordes de Dec)."""
     import glob, threading
-    tmp = tempfile.mkdtemp(prefix="kilo-h56r3-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h56r3-")
     # ---------- M1-r3 / m2-r3: repros del árbitro (nombre = código esperado o `ok`)
-    for f in sorted(glob.glob(os.path.join(ROOT, "tests", "k55", "*.kilo"))):
+    for f in sorted(glob.glob(os.path.join(ROOT, "tests", "k55", "*.tnax"))):
         base = os.path.basename(f)[:-6]
         exp = base.split("_", 1)[0]
         r = run(["check", f, "--json"])
@@ -1965,18 +1965,18 @@ def h56_fix3():
               r.returncode == 0 and "falsos_positivos 0 falsos_negativos 0" in out and "generador_inválido 0" in out, out[-500:])
     h56_fifo_race(tmp)
     # ---------- menudencias: --mem-limit solo ASCII, --debug en el uso
-    hola = os.path.join(ROOT, "ejemplos", "hola.kilo")
+    hola = os.path.join(ROOT, "ejemplos", "hola.tnax")
     for mem in ("--mem-limit=\uff11\uff16", "--mem-limit=\u0661\u0666", "--mem-limit=16\u00b2"):
         r = run(["run", hola, mem])
         check(f"r3/opciones: {mem!r} -> rc 2", r.returncode == 2, repr((r.returncode, r.stderr[:100])))
     r = run(["run", hola, "--mem-limit=16"])
-    check("r3/opciones: --mem-limit=16 sigue valiendo", r.returncode == 0 and r.stdout == b"Hola, soy Kilo\n", repr(r.stdout[:50]))
+    check("r3/opciones: --mem-limit=16 sigue valiendo", r.returncode == 0 and r.stdout == b"Hola, soy Tenaxo\n", repr(r.stdout[:50]))
     r = run([])
     check("r3/uso: el texto de uso menciona --debug y --json", b"--debug" in r.stdout and b"--json" in r.stdout, r.stdout[-300:].decode())
     # ---------- io_csv: BOM fuera del inicio y desbordes de Dec -> Err limpio (no aborta con 70)
     datos, salida = os.path.join(tmp, "datos"), os.path.join(tmp, "salida")
     os.mkdir(datos); os.mkdir(salida)
-    csv = os.path.join(ROOT, "ejemplos", "io_csv.kilo")
+    csv = os.path.join(ROOT, "ejemplos", "io_csv.tnax")
     big = b"170141183460469231731687303.0"
     for nm, data, want in (
             ("BOM inicial", b"\xef\xbb\xbfBTC,2,43000.5\n", b"total 86001.0 (39 bytes escritos)\n"),
@@ -1998,11 +1998,11 @@ def h56_fix4():
     lista de sitios), M2-r4 (la condición del while/if también se evalúa al salir; and/or con lectura en un solo camino),
     M3-r4 (write_file no escribe sobre un enlace duro que se crea y borra en bucle), m2-r4 (lambda guardada en un let) y
     observaciones (/proc tiene que ser procfs; mensajes)."""
-    tmp = tempfile.mkdtemp(prefix="kilo-h56r4-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h56r4-")
     # ---------- M1-r4: el K055 nombra el sitio correcto (no el de la variable capturada)
     for nm, want, notwant in (("K055_r4_l5_capture_mismark", "'w'", "'r'"), ("K055_r4_l6_capture_mismark2", "'w'", "'r'"),
                               ("K055_r4_nested_inner_lost", "'w'", "'r'")):
-        r = run(["check", os.path.join(ROOT, "tests", "k55", nm + ".kilo"), "--json"])
+        r = run(["check", os.path.join(ROOT, "tests", "k55", nm + ".tnax"), "--json"])
         try:
             msg = json.loads(r.stdout).get("message", "")
         except Exception:
@@ -2025,32 +2025,32 @@ def h56_fix4():
     # ---------- M3-r4: enlace duro creado y borrado en bucle contra write_file (PoC del árbitro: 317 reescrituras en 15 s)
     lnk = os.path.join(tmp, "lnk2")
     gcc = subprocess.run(["gcc", "-O2", "-o", lnk, os.path.join(ROOT, "tests", "tools", "lnk2.c")], capture_output=True)
-    wo = os.path.join(tmp, "wo.kilo")
+    wo = os.path.join(tmp, "wo.tnax")
     open(wo, "w").write('use io\nfn main(ctx: Ctx) {\n    var i = 0\n    var ok = 0\n    var otros = 0\n    while i < 60000 {\n'
                         '        match write_file(ctx, "n.txt", "PWN") { Ok(n) => { ok = ok + 1 } Err(e) => { otros = otros + 1 } }\n'
                         '        i = i + 1\n    }\n    match write_line(ctx, "ok \\(ok) err \\(otros)") { Ok(q) => { } Err(x) => { } }\n}\n')
 
-    def hl(kilo_py, secs):
+    def hl(tenaxo_py, secs):
         base = os.path.join(tmp, "hl"); shutil.rmtree(base, True)
         os.makedirs(os.path.join(base, "C")); os.makedirs(os.path.join(base, "O"))
         open(os.path.join(base, "O", "hsecret"), "w").write("HSECRET")
         at = subprocess.Popen([lnk, os.path.join(base, "C"), "n.txt", os.path.join(base, "O", "hsecret"), str(secs)], stdout=subprocess.PIPE)
         time.sleep(0.2)
-        r = subprocess.run([sys.executable, kilo_py, "run", wo, "--allow", "write", "--allow", "write:" + os.path.join(base, "C")],
+        r = subprocess.run([sys.executable, tenaxo_py, "run", wo, "--allow", "write", "--allow", "write:" + os.path.join(base, "C")],
                            capture_output=True, timeout=600)
         o = at.communicate()[0].decode()
         hits = int(o.split()[-1]) if o.split() else -1
-        left = [f for f in os.listdir(os.path.join(base, "C")) if f.startswith(".kilo-w.")]
+        left = [f for f in os.listdir(os.path.join(base, "C")) if f.startswith(".tenaxo-w.")]
         return r, hits, o, left
     if gcc.returncode == 0:
-        r, hits, o, left = hl(os.path.join(ROOT, "kilo.py"), 8)
+        r, hits, o, left = hl(os.path.join(ROOT, "tenaxo.py"), 8)
         check(f"r4/M3 enlace duro creado y borrado en bucle ({o.split()[1] if o.split() else '?'} ciclos, 8 s): 0 reescrituras de un archivo de fuera",
               r.returncode == 0 and hits == 0, repr((r.returncode, o, r.stderr[:200])))
-        check("r4/M3 no quedan archivos temporales .kilo-w.* en la capa", not left, str(left))
-        old = os.path.join(ROOT, "_backups", "kilo.py.v03-H5H6-r4")
+        check("r4/M3 no quedan archivos temporales .tenaxo-w.* en la capa", not left, str(left))
+        old = os.path.join(ROOT, "_backups", "tenaxo.py.v03-H5H6-r4")
         if os.path.exists(old):
             r2, hits2, o2, _ = hl(old, 8)
-            check(f"r4/M3 sensibilidad: el kilo.py de la ronda 4 del árbitro sí reescribe fuera ({hits2} reescrituras)", hits2 > 0, o2)
+            check(f"r4/M3 sensibilidad: el tenaxo.py de la ronda 4 del árbitro sí reescribe fuera ({hits2} reescrituras)", hits2 > 0, o2)
     # ---------- M3-r4: semántica de write_file (nuevo diseño: archivo temporal + renameat)
     cap, outd = os.path.join(tmp, "wcap"), os.path.join(tmp, "wout")
     os.makedirs(os.path.join(cap, "sub")); os.makedirs(outd)
@@ -2059,7 +2059,7 @@ def h56_fix4():
     open(os.path.join(outd, "fuera.txt"), "w").write("FUERA"); os.link(os.path.join(outd, "fuera.txt"), os.path.join(cap, "dura.txt"))
     os.symlink(os.path.join(outd, "fuera.txt"), os.path.join(cap, "sl.txt"))
     os.mkfifo(os.path.join(cap, "fifo"))
-    sem = os.path.join(tmp, "sem.kilo")
+    sem = os.path.join(tmp, "sem.tnax")
     open(sem, "w").write('use io\nfn p(ctx: Ctx, r: Result[Int]) {\n    match r { Ok(n) => { match write_line(ctx, "ok \\(n)") { Ok(q) => { } Err(x) => { } } }\n'
                          '        Err(e) => { match write_line(ctx, e) { Ok(q) => { } Err(x) => { } } } }\n}\n'
                          'fn main(ctx: Ctx) {\n    p(ctx, write_file(ctx, "viejo.txt", "NUEVO"))\n    p(ctx, write_file(ctx, "nuevo.txt", "N"))\n'
@@ -2075,11 +2075,11 @@ def h56_fix4():
     check("r4/M3 write_file: un enlace duro (en la capa o hacia fuera), un enlace simbólico, una FIFO y una carpeta se rechazan sin tocarlos",
           all(x.startswith("K092") for x in lines[2:7]) and rd(cap, "otro.txt") == b"OTRO" and rd(outd, "fuera.txt") == b"FUERA"
           and rd(cap, "otro2.txt") == b"OTRO" and lines[7] == "ok 0" and rd(cap, "sub", "a.txt") == b"", repr(lines))
-    check("r4/M3 write_file: no quedan temporales tras las operaciones", not [f for f in os.listdir(cap) + os.listdir(os.path.join(cap, "sub")) if f.startswith(".kilo-w.")])
+    check("r4/M3 write_file: no quedan temporales tras las operaciones", not [f for f in os.listdir(cap) + os.listdir(os.path.join(cap, "sub")) if f.startswith(".tenaxo-w.")])
     # ---------- observaciones: /proc tiene que ser procfs (tmpfs que imita /proc/self/fd/N -> archivo de fuera) y mensaje claro
     unshare = shutil.which("unshare")
     if unshare and os.geteuid() == 0:
-        rp = os.path.join(tmp, "rp.kilo")
+        rp = os.path.join(tmp, "rp.tnax")
         open(rp, "w").write('use io\nfn p(ctx: Ctx, t: Text) {\n    match write_line(ctx, t) { Ok(q) => { } Err(x) => { } }\n}\n'
                             'fn main(ctx: Ctx) {\n    match read_file(ctx, "viejo.txt") { Ok(t) => { p(ctx, "LEIDO " + t) } Err(e) => { p(ctx, e) } }\n'
                             '    match write_file(ctx, "creado.txt", "W") { Ok(n) => { p(ctx, "escrito \\(n)") } Err(e) => { p(ctx, e) } }\n}\n')
@@ -2106,7 +2106,7 @@ _WSB = [chr(c).encode() for c in _WS]
 
 
 def _klit(s):
-    """literal Kilo de un str de Python (solo los escapes que Kilo admite; \\( no puede aparecer: la barra va duplicada)"""
+    """literal Tenaxo de un str de Python (solo los escapes que Tenaxo admite; \\( no puede aparecer: la barra va duplicada)"""
     o = ['"']
     for ch in s:
         o.append({"\\": "\\\\", '"': '\\"', "\n": "\\n", "\t": "\\t", "\r": "\\r", "\0": "\\0"}.get(ch, ch))
@@ -2174,7 +2174,7 @@ def _ref_pad(b, w, fill, left):
 
 
 def _ref(fn, a):
-    """Referencia en Python (bytes). Devuelve la salida esperada del print del caso, en el formato de Kilo."""
+    """Referencia en Python (bytes). Devuelve la salida esperada del print del caso, en el formato de Tenaxo."""
     j = lambda x: json.dumps(list(x))
     s = a[0].encode() if isinstance(a[0], str) else a[0]
     enc = lambda x: x.encode() if isinstance(x, str) else x
@@ -2253,7 +2253,7 @@ def _text_program(cases, per=25):
 
 
 def _run_cases(tmp, name, cases, sanitize, per=25):
-    p = os.path.join(tmp, name + ".kilo")
+    p = os.path.join(tmp, name + ".tnax")
     open(p, "w", encoding="utf-8").write(_text_program(cases, per))
     r = run(["run", p] + (["--sanitize"] if sanitize else []), timeout=600)
     return r, r.stdout.decode().split("\n")[:-1]
@@ -2315,7 +2315,7 @@ def h5b_text():
     """H5b: biblioteca de texto. ≥6 casos a mano por función (normal y --sanitize, cada caso es una comprobación), errores de
     compilación por función (aridad, tipos, nombre reservado), errores de ejecución (memoria) y fuzz diferencial contra Python."""
     from decimal import Decimal
-    tmp = tempfile.mkdtemp(prefix="kilo-h5b-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h5b-")
     D = Decimal
     hand = {
         "find": [("hola mundo", "mundo"), ("hola", "zz"), ("hola", ""), ("", ""), ("", "a"), ("aé€𝄞z", "€"), ("aé€𝄞z", "𝄞z"), ("aaa", "aa"), ("abc", "abcd")],
@@ -2360,7 +2360,7 @@ def h5b_text():
         as_fn = f"fn {fn}(x: Int) -> Int {{\n    return x\n}}\nfn main() {{\n    print({fn}(1))\n}}\n"
         for nm, src, want in (("aridad", bad_arity, "K041"), ("tipos", bad_type, "K042"), ("nombre de variable reservado", as_var, "K023"),
                               ("nombre de función reservado", as_fn, "K011")):
-            p = os.path.join(tmp, f"e_{fn}_{nm[:3]}.kilo"); open(p, "w").write(src)
+            p = os.path.join(tmp, f"e_{fn}_{nm[:3]}.tnax"); open(p, "w").write(src)
             r = run(["check", p, "--json"])
             try:
                 got = json.loads(r.stdout)["code"]
@@ -2368,13 +2368,13 @@ def h5b_text():
                 got = f"sin JSON {r.stdout[:80]!r}"
             check(f"h5b/{fn}: {nm} -> {want}", got == want, got)
     # ---- v0.2: sin reservar, usar `find` como nombre era válido; ahora es K023 (documentado en §7). Pura: se puede llamar desde pure fn
-    p = os.path.join(tmp, "pura.kilo")
+    p = os.path.join(tmp, "pura.tnax")
     open(p, "w").write('pure fn f(s: Text) -> Text {\n    return upper(trim(s)) + join(chars(s), "-") + fmt_dec(1.5, 2) + pad_left("a", 3, " ")\n}\n'
                        'fn main() {\n    print(f(" ab "))\n}\n')
     r = run(["run", p])
     check("h5b/las funciones de texto son puras (se pueden usar en pure fn)", r.returncode == 0 and r.stdout == b"AB -a-b- 1.50  a\n", repr((r.stdout, r.stderr[:200])))
     # ---- valores: tipos, composición, no ignorar el valor (K055), genéricos y lambdas
-    p = os.path.join(tmp, "comp.kilo")
+    p = os.path.join(tmp, "comp.tnax")
     open(p, "w").write('fn pre[T](x: T, f: fn(T) -> Text) -> Text {\n    return "<" + f(x) + ">"\n}\n'
                        'fn main() {\n    let ws = split("b a c", " ")\n    print(sort(ws), join(map(ws, fn(t: Text) -> Text { return upper(t) }), "+"), find("xyz", "z"), len(chars("é€")), '
                        'pre(" q ", fn(t: Text) -> Text { return trim(t) }), fold(bytes("ab"), 0, fn(a: Int, b: Int) -> Int { return a + b }))\n'
@@ -2382,7 +2382,7 @@ def h5b_text():
     r = run(["run", p])
     check("h5b/composición con map/sort/fold/filter, genéricos y valores de función", r.returncode == 0 and r.stdout == b'["a", "b", "c"] B+A+C Some(2) 2 <q> 195\n2\n["a1", "c2"]\n',
           repr((r.stdout, r.stderr[:300])))
-    p = os.path.join(tmp, "k055.kilo")
+    p = os.path.join(tmp, "k055.tnax")
     open(p, "w").write('fn main() {\n    trim(" a ")\n}\n')
     r = run(["check", p, "--json"])
     check("h5b/una llamada de texto cuyo valor se ignora es K055", b'"K055"' in r.stdout, repr(r.stdout[:200]))
@@ -2391,19 +2391,19 @@ def h5b_text():
            "pad": 'pad_left("a", 4000000000, "xy")', "pad_ovf": 'pad_right("a", 9223372036854775807, "xy")',
            "fmt_dec": 'fmt_dec(1.5, 9223372036854775807)', "fmt_dec2": 'fmt_dec(1.5, 4000000000)'}
     for nm, e in big.items():
-        p = os.path.join(tmp, f"big_{nm}.kilo")
+        p = os.path.join(tmp, f"big_{nm}.tnax")
         open(p, "w").write(f'fn main() {{\n    let t = {e}\n    print(len(t))\n}}\n')
         for san in ([], ["--sanitize"]):
             r = run(["run", p, *san, "--mem-limit=64"] if not san else ["run", p, *san], timeout=300)
             check(f"h5b/memoria agotada {nm}{' (sanitize)' if san else ''}: error 70, sin K9xx", r.returncode == 70 and (b"memoria agotada" in r.stderr or b"texto demasiado grande" in r.stderr),
                   repr((r.returncode, r.stderr[:200])))
     # un join cuyas partes suman más de lo que cabe: error limpio (70)
-    p = os.path.join(tmp, "joinbig.kilo")
+    p = os.path.join(tmp, "joinbig.tnax")
     open(p, "w").write('fn main() {\n    var s = "0123456789abcdef"\n    for i in 0..22 {\n        s = s + s\n    }\n    let xs = [s, s, s, s, s, s, s, s]\n    let t = join(xs, "-")\n    print(len(t))\n}\n')
     r = run(["run", p, "--mem-limit=64"])
     check("h5b/join que no cabe en memoria: error 70 controlado", r.returncode == 70 and b"memoria agotada" in r.stderr, repr((r.returncode, r.stderr[:200])))
     # ---- rendimiento: split/join/replace/find de un texto de ~8 MiB en tiempo lineal (memmem), también con el peor caso de busca
-    p = os.path.join(tmp, "perf.kilo")
+    p = os.path.join(tmp, "perf.tnax")
     open(p, "w").write('fn main() {\n    var s = "linea de prueba,con campos,y más campos\\n"\n    for i in 0..18 {\n        s = s + s\n    }\n'
                        '    let ls = split(s, "\\n")\n    let t = join(ls, "|")\n    let u = replace(t, "campos", "c")\n'
                        '    var a = "a"\n    for i in 0..19 {\n        a = a + a\n    }\n    let pat = repeat("a", 4000) + "b"\n'
@@ -2423,7 +2423,7 @@ def h5b_text():
 
 def h5b_fuzz(n=1700, seed=2026):
     """Fuzz diferencial de la biblioteca de texto contra Python (UTF-8 multibyte y espacios Unicode); también con --sanitize."""
-    tmp = tempfile.mkdtemp(prefix="kilo-h5bf-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h5bf-")
     rnd = random.Random(seed)
     cases = _fuzz_cases(rnd, n)
     multi = sum(1 for fn, a in cases if any(isinstance(x, str) and any(ord(c) > 127 for c in x) for x in a))
@@ -2435,7 +2435,7 @@ def h5b_fuzz(n=1700, seed=2026):
             bad = [(c, g, _ref(*c)) for c, g in zip(part, lines) if g != _ref(*c)]
             check(f"h5b/fuzz{' (sanitize)' if san else ''}: {len(part)} casos idénticos a Python", not bad, repr(bad[:3]))
     # ---- texto que NO es UTF-8 válido (un programa v0.2 con read_line() lo recibe tal cual): bytes inválidos son «caracteres» de 1 byte
-    prog = os.path.join(tmp, "inv.kilo")
+    prog = os.path.join(tmp, "inv.tnax")
     open(prog, "w").write(_BS + 'fn main() {\n    while true {\n        match read_line() {\n            Some(l) => {\n'
                           '                print(bss(chars(l)))\n                print(bs(trim(l)), bs(upper(l)), bs(lower(l)), bs(trim_start(l)), bs(trim_end(l)))\n'
                           '                print(find(l, "é"), bss(split(l, ",")), bs(replace(l, ",", "")), bs(pad_left(l, 6, "·")), bs(pad_right(l, 6, "·")))\n'
@@ -2475,11 +2475,11 @@ _P = 'fn p(ctx: Ctx, t: Text) {\n    match write_line(ctx, t) { Ok(q) => { } Err
 
 def h6b():
     """H6b: args (--allow args), write_err (--allow stderr), main -> Int (código de salida), now_ms (--allow clock)."""
-    tmp = tempfile.mkdtemp(prefix="kilo-h6b-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-h6b-")
     W = ["--allow", "write"]
 
     def prog(name, body, head="use io\n" + _P):
-        pth = os.path.join(tmp, name + ".kilo")
+        pth = os.path.join(tmp, name + ".tnax")
         open(pth, "w", encoding="utf-8").write(head + body)
         return pth
 
@@ -2508,10 +2508,10 @@ def h6b():
     both("args: argumento de 100 KB", pa, W + ["--allow", "args", "--", "x" * 100000], 0, f'1 \'["{"x" * 100000}"]\'\n'.encode())
     # los argumentos nunca llegan a una función sin ctx, y el orden con otras capacidades no importa
     both("args con las capacidades en otro orden", pa, ["--allow", "args", "--allow", "write", "--", "z"], 0, b"1 '[\"z\"]'\n")
-    # errores de uso de kilo.py
+    # errores de uso de tenaxo.py
     r = run(["check", pa, "--", "x"])
     check("h6b/`--` con check -> 2", r.returncode == 2 and b"solo se usan con `run`" in r.stderr, repr((r.returncode, r.stderr[:150])))
-    r = run(["run", os.path.join(ROOT, "ejemplos", "hola.kilo"), "--", "x"])
+    r = run(["run", os.path.join(ROOT, "ejemplos", "hola.tnax"), "--", "x"])
     check("h6b/argumentos para un programa sin `use io` -> 2", r.returncode == 2 and b"use io" in r.stderr, repr((r.returncode, r.stderr[:150])))
     r = run(["run", pa, "--bogus", "--", "x"])
     check("h6b/opción desconocida antes de `--` sigue siendo 2", r.returncode == 2 and b"desconocida" in r.stderr, repr(r.stderr[:100]))
@@ -2533,7 +2533,7 @@ def h6b():
     both("write_err sin --allow stderr: Err K090 y nada en stderr", pe, W, 0, "uno\nK090: capacidad denegada: el programa no recibió --allow stderr\ntres\n".encode(), exact_err=b"")
     both("write_err con --allow stderr: va a stderr, no a stdout", pe, W + ["--allow", "stderr"], 0, b"uno\nok 4\ntres\n", exact_err=b"dos\n")
     both("write_err con stderr pero sin write: solo stderr", pe, ["--allow", "stderr"], 0, b"", exact_err=b"dos\n")
-    r = subprocess.run(["sh", "-c", f"{sys.executable} {os.path.join(ROOT, 'kilo.py')} run {pe} --allow write --allow stderr 2>&1"], capture_output=True, timeout=120)
+    r = subprocess.run(["sh", "-c", f"{sys.executable} {os.path.join(ROOT, 'tenaxo.py')} run {pe} --allow write --allow stderr 2>&1"], capture_output=True, timeout=120)
     check("h6b/write_err: el orden stdout/stderr hacia el mismo destino es el del programa (se vacía stdout antes)", r.stdout == b"uno\ndos\nok 4\ntres\n", repr(r.stdout))
     pf = prog("werr_full", 'fn main(ctx: Ctx) {\n    match write_err(ctx, "x") {\n        Ok(n) => { p(ctx, "ok \\(n)") }\n        Err(e) => { p(ctx, e) }\n    }\n    match write_err(ctx, "") {\n        Ok(n) => { p(ctx, "vacío \\(n)") }\n        Err(e) => { p(ctx, e) }\n    }\n}\n')
     bf = os.path.join(tmp, "werr_full")
@@ -2543,9 +2543,9 @@ def h6b():
         r = subprocess.run(["sh", "-c", f"{bf} --allow write --allow stderr {redir}"], capture_output=True, timeout=30)
         check(f"h6b/write_err con {nm}: Err K095 como valor, no aborta (rc 0)", r.returncode == 0 and r.stdout == want, repr((r.returncode, r.stdout)))
     pbig = prog("werr_big", 'fn main(ctx: Ctx) {\n    var s = "0123456789abcdef"\n    for i in 0..16 {\n        s = s + s\n    }\n    match write_err(ctx, s) {\n        Ok(n) => { p(ctx, "ok \\(n)") }\n        Err(e) => { p(ctx, e) }\n    }\n}\n')
-    r = subprocess.run(["sh", "-c", f"{sys.executable} {os.path.join(ROOT, 'kilo.py')} run {pbig} --allow write --allow stderr 2>&1 >/dev/null | wc -c"], capture_output=True, timeout=120)
+    r = subprocess.run(["sh", "-c", f"{sys.executable} {os.path.join(ROOT, 'tenaxo.py')} run {pbig} --allow write --allow stderr 2>&1 >/dev/null | wc -c"], capture_output=True, timeout=120)
     check("h6b/write_err de 1 MiB: se escribe entero (el lector es una tubería lenta)", r.stdout.strip() == b"1048576", repr(r.stdout))
-    r = subprocess.run(["sh", "-c", f"{sys.executable} {os.path.join(ROOT, 'kilo.py')} run {pbig} --allow write --allow stderr 2>/dev/null"], capture_output=True, timeout=120)
+    r = subprocess.run(["sh", "-c", f"{sys.executable} {os.path.join(ROOT, 'tenaxo.py')} run {pbig} --allow write --allow stderr 2>/dev/null"], capture_output=True, timeout=120)
     check("h6b/write_err de 1 MiB devuelve Ok(1048576)", r.stdout == b"ok 1048576\n", repr(r.stdout))
     # ------------------------------------------------------------------ código de salida
     for nm, code, want_rc, msg in (("0", "0", 0, None), ("1", "1", 1, None), ("2", "2", 2, None), ("63", "63", 63, None), ("64", "64", 70, "K088: main devolvió 64"),
@@ -2610,7 +2610,7 @@ def h6b():
     d = os.path.join(tmp, "datos"); os.mkdir(d)
     open(os.path.join(d, "funding.csv"), "w").write("# funding por 8 h\nbtc,0.0001\nmovr, -0.01641\n\neth,0.00005\n")
     open(os.path.join(d, "mala.csv"), "w").write("btc,0.0001\neth,abc\n")
-    ex = os.path.join(ROOT, "ejemplos", "cli_args.kilo")
+    ex = os.path.join(ROOT, "ejemplos", "cli_args.tnax")
     base = ["--allow", "args", "--allow", "write", "--allow", "stderr", "--allow", f"read:{d}"]
     tabla = "símbolo          APR %\n----------------------\nBTC              10.95\nMOVR          -1796.90\nETH               5.48\n(3 activos)\n".encode()
     for san in ([], ["--sanitize"]):
@@ -2636,9 +2636,9 @@ def h6b():
 
 def h56_r5():
     """Menores de la ronda 5 del árbitro (_reports/referee-v03-H5-H6-r5.md): m1 grupo, m2 SIGXFSZ, m3 /proc, m4 nombre temporal."""
-    tmp = tempfile.mkdtemp(prefix="kilo-r5-", dir="/tmp")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-r5-", dir="/tmp")
     os.chmod(tmp, 0o755)
-    wone = os.path.join(tmp, "w1.kilo")
+    wone = os.path.join(tmp, "w1.tnax")
     open(wone, "w").write('use io\nfn main(ctx: Ctx) {\n    match write_file(ctx, "w1", "PWN") {\n        Ok(n) => { match write_line(ctx, "ok \\(n)") { Ok(q) => { } Err(e) => { } } }\n'
                           '        Err(e) => { match write_line(ctx, e) { Ok(q) => { } Err(x) => { } } }\n    }\n}\n')
     exe = os.path.join(tmp, "w1")
@@ -2667,7 +2667,7 @@ def h56_r5():
             check(f"r5/m1 grupo: {nm}", ok_, repr((r.returncode, r.stdout, r.stderr[:100], oct(st.st_mode), st.st_gid)))
     # ---------- m2: RLIMIT_FSIZE -> Err K092 «archivo demasiado grande», sin muerte por señal ni temporal huérfano
     d = os.path.join(tmp, "fz"); os.mkdir(d); open(os.path.join(d, "w1"), "w").write("VIEJO")
-    bigp = os.path.join(tmp, "big.kilo")
+    bigp = os.path.join(tmp, "big.tnax")
     open(bigp, "w").write('use io\nfn main(ctx: Ctx) {\n    var s = "0123456789abcdef"\n    for i in 0..16 {\n        s = s + s\n    }\n    match write_file(ctx, "w1", s) {\n'
                           '        Ok(n) => { match write_line(ctx, "ok \\(n)") { Ok(q) => { } Err(e) => { } } }\n        Err(e) => { match write_line(ctx, e) { Ok(q) => { } Err(x) => { } } }\n    }\n}\n')
     bb = os.path.join(tmp, "big"); run(["build", bigp, "-o", bb])
@@ -2681,7 +2681,7 @@ def h56_r5():
     # ---------- m4: nombre temporal sin direcciones de memoria, aleatorio por ejecución, reintento con O_EXCL
     import re, threading
     d = os.path.join(tmp, "nm"); os.mkdir(d)
-    cwa = os.path.join(tmp, "cwa.kilo")
+    cwa = os.path.join(tmp, "cwa.tnax")
     open(cwa, "w").write('use io\nfn main(ctx: Ctx) {\n    var s = "A"\n    for k in 0..20 {\n        s = s + s\n    }\n    var i = 0\n    while i < 400 {\n'
                          '        match write_file(ctx, "c.txt", s) { Ok(n) => { } Err(e) => { } }\n        i = i + 1\n    }\n}\n')
     cb = os.path.join(tmp, "cwa"); run(["build", cwa, "-o", cb])
@@ -2693,7 +2693,7 @@ def h56_r5():
             while not stop.is_set():
                 try:
                     for n in os.listdir(d):
-                        if n.startswith(".kilo-w."):
+                        if n.startswith(".tenaxo-w."):
                             seen.add(n)
                 except OSError:
                     pass
@@ -2703,10 +2703,10 @@ def h56_r5():
         return seen
     n1 = names([]); n2 = names(["setarch", "-R"]) if shutil.which("setarch") else set(); n3 = names(["setarch", "-R"]) if n2 else set()
     allnames = n1 | n2 | n3
-    check("r5/m4 nombres temporales: forma .kilo-w.<16 hex> (ninguna dirección de pila ni contador) y se vieron ≥ 3",
-          len(allnames) >= 3 and all(re.fullmatch(r"\.kilo-w\.[0-9a-f]{16}", x) for x in allnames), str(sorted(allnames)[:5]))
+    check("r5/m4 nombres temporales: forma .tenaxo-w.<16 hex> (ninguna dirección de pila ni contador) y se vieron ≥ 3",
+          len(allnames) >= 3 and all(re.fullmatch(r"\.tenaxo-w\.[0-9a-f]{16}", x) for x in allnames), str(sorted(allnames)[:5]))
     check("r5/m4 nombres temporales distintos en cada ejecución aunque no haya ASLR (setarch -R)", not n2 or not n3 or not (n2 & n3), str((n2 & n3)))
-    check("r5/m4 ninguna ejecución deja temporales", [x for x in os.listdir(d) if x.startswith(".kilo-w.")] == [], str(os.listdir(d)))
+    check("r5/m4 ninguna ejecución deja temporales", [x for x in os.listdir(d) if x.startswith(".tenaxo-w.")] == [], str(os.listdir(d)))
     # reintento: getrandom falsificado (LD_PRELOAD) devuelve siempre la secuencia 1,2,3…; con los primeros nombres ocupados se usa el siguiente libre
     shim = os.path.join(tmp, "shim.c")
     open(shim, "w").write('#include <sys/types.h>\n#include <string.h>\n#include <stdint.h>\nstatic uint64_t c = 0;\n'
@@ -2717,9 +2717,9 @@ def h56_r5():
             d2 = os.path.join(tmp, f"ex{occupied}"); os.mkdir(d2)
             for i in range(1, occupied + 1):
                 # el nombre que genera el shim: 8 bytes little endian del contador -> %016llx del entero
-                open(os.path.join(d2, ".kilo-w.%016x" % i), "w").write("ocupado")
+                open(os.path.join(d2, ".tenaxo-w.%016x" % i), "w").write("ocupado")
             r = subprocess.run([exe, "--allow", "write", "--allow", f"write:{d2}"], capture_output=True, timeout=30, env=dict(os.environ, LD_PRELOAD=so))
-            left = sorted(x for x in os.listdir(d2) if x.startswith(".kilo-w."))
+            left = sorted(x for x in os.listdir(d2) if x.startswith(".tenaxo-w."))
             okk = (r.stdout == b"ok 3\n" and open(os.path.join(d2, "w1")).read() == "PWN") if want_ok else (r.stdout.startswith(b"K092: no se pudo crear el archivo temporal") and not os.path.exists(os.path.join(d2, "w1")))
             check(f"r5/m4 reintento O_EXCL con {occupied} nombres temporales ocupados: {'Ok' if want_ok else 'Err K092 (32 intentos)'}; no se toca lo ajeno",
                   okk and len(left) == occupied and all(open(os.path.join(d2, x)).read() == "ocupado" for x in left), repr((r.stdout, r.stderr[:100], len(left))))
@@ -2729,7 +2729,7 @@ def h56_r5():
         cap, outd = os.path.join(tmp, "pc"), os.path.join(tmp, "po")
         os.makedirs(cap); os.makedirs(outd)
         open(os.path.join(cap, "f.txt"), "w").write("REG"); open(os.path.join(outd, "out.txt"), "w").write("OUTSIDE")
-        rd = os.path.join(tmp, "rd.kilo")
+        rd = os.path.join(tmp, "rd.tnax")
         open(rd, "w").write('use io\nfn main(ctx: Ctx) {\n    match read_file(ctx, "f.txt") {\n        Ok(t) => { match write_line(ctx, "leído: " + t) { Ok(q) => { } Err(e) => { } } }\n'
                             '        Err(e) => { match write_line(ctx, e) { Ok(q) => { } Err(x) => { } } }\n    }\n}\n')
         rb = os.path.join(tmp, "rdb"); run(["build", rd, "-o", rb])
@@ -2753,7 +2753,7 @@ def _umask():
 def h56_r6():
     """Ronda r6 de H5b+H6b (_reports/referee-v03-H5b-H6b.md): M1 (K901 con literales, SPEC §5.6), m1 (split/replace lineales con
     --sanitize), m2 (cli_args con --allow clock), o2 (el directorio capa no ocupa los descriptores 0–2)."""
-    tmp = tempfile.mkdtemp(prefix="kilo-r6-", dir="/tmp")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-r6-", dir="/tmp")
     tools = os.path.join(ROOT, "tests", "tools")
     # ---------- M1: los programas del árbitro (una llamada con literales) compilan y dan el resultado de Python; normal y --sanitize
     big = 2 ** 63 - 1
@@ -2770,12 +2770,12 @@ def h56_r6():
         (f'print(fmt_dec(1.5, {big}))', "", 70), ('print(repeat("ab", 3))', "ababab\n", 0), ('print(repeat("", 4611686018427387903))', "\n", 0),
     ]
     for i, (body, want, code) in enumerate(m1):
-        path = os.path.join(tmp, f"m1_{i}.kilo")
+        path = os.path.join(tmp, f"m1_{i}.tnax")
         open(path, "w").write("fn main() {\n    " + body + "\n}\n")
         for san in ([], ["--sanitize"]):
             r = run(["run", path, *san], timeout=300)
             ok = r.returncode == code and (want is None or r.stdout.decode() == want) and b"error interno" not in r.stderr
-            if code == 70: ok = ok and b"kilo: error" in r.stderr and r.stdout == b""
+            if code == 70: ok = ok and b"tenaxo: error" in r.stderr and r.stdout == b""
             check(f"r6/M1 literal {i}: {body[:48]!r}{' (sanitize)' if san else ''}", ok, repr((r.returncode, r.stdout[:60], r.stderr[:160])))
     # ---------- M1: fuzz «una llamada con literales» sobre toda la biblioteca (muestra fija; la verificación completa usa ≥ 2000)
     for nm, args in (("normal, 160 programas", ["7000", "160"]), ("--sanitize, 50 programas", ["8000", "50", "--sanitize"]),
@@ -2789,7 +2789,7 @@ def h56_r6():
                            env={**os.environ, "TFZ_OUT": tmp})
         check(f"r6/M1 tfz lit semilla {sd}", r.returncode == 0 and b"diffs=0 K90x=0" in r.stdout, (r.stdout + r.stderr)[-300:])
     # ---------- m1: split/replace/find con ventanas: corrección en los bordes de ventana y tiempo lineal con --sanitize
-    prog = os.path.join(tmp, "win.kilo")
+    prog = os.path.join(tmp, "win.tnax")
     open(prog, "w").write('fn rl() -> Text {\n    match read_line() {\n        Some(t) => { return t }\n        None => { return "" }\n    }\n}\n'
                           'fn main() {\n    while true {\n        let s = rl()\n        let p = rl()\n        if len(p) == 0 {\n            return\n        }\n'
                           '        print(find(s, p))\n        print(join(split(s, p), "|"))\n        print(replace(s, p, "XY"))\n    }\n}\n')
@@ -2817,7 +2817,7 @@ def h56_r6():
         got = r.stdout.decode().split("\n")[:-1]
         check(f"r6/m1 find/split/replace en bordes de ventana (160 casos){' (sanitize)' if san else ''}", r.returncode == 0 and got == want,
               repr((r.returncode, r.stderr[:200], len(got), len(want), next((i for i, (a, b) in enumerate(zip(got, want)) if a != b), None))))
-    spl = os.path.join(tmp, "spl.kilo")
+    spl = os.path.join(tmp, "spl.tnax")
     open(spl, "w").write('fn main() {\n    match read_line() {\n        Some(s) => {\n            print(len(split(s, "a")))\n            print(len(replace(s, "a", "bb")))\n'
                          '            print(len(split(s, "ab")))\n        }\n        None => { print("x") }\n    }\n}\n')
     exe = os.path.join(tmp, "spl")
@@ -2831,7 +2831,7 @@ def h56_r6():
     import re
     d = os.path.join(tmp, "datos"); os.mkdir(d)
     open(os.path.join(d, "f.csv"), "w").write("btc,0.0001\n")
-    ex = os.path.join(ROOT, "ejemplos", "cli_args.kilo")
+    ex = os.path.join(ROOT, "ejemplos", "cli_args.tnax")
     base = ["--allow", "args", "--allow", "write", "--allow", "stderr", "--allow", f"read:{d}"]
     r0 = run(["run", ex, *base, "--", "f.csv"])
     r1 = run(["run", ex, *base, "--allow", "clock", "--", "f.csv"])
@@ -2839,7 +2839,7 @@ def h56_r6():
     check("r6/m2 cli_args con --allow clock: stderr «tiempo: N ms» y la misma salida", r1.returncode == 0 and r1.stdout == r0.stdout
           and re.fullmatch(rb"tiempo: \d+ ms\n", r1.stderr) is not None, repr((r1.returncode, r1.stderr)))
     # ---------- o2: con stdin/stdout/stderr cerrados el directorio capa no ocupa 0–2
-    fd2 = os.path.join(tmp, "fd2.kilo")
+    fd2 = os.path.join(tmp, "fd2.tnax")
     open(fd2, "w").write('use io\nfn main(ctx: Ctx) -> Int {\n    match read_line(ctx) {\n        Ok(l) => { }\n        Err(e) => { return 1 }\n    }\n'
                          '    match read_file(ctx, "f.csv") {\n        Ok(t) => { return 0 }\n        Err(e) => { return 1 }\n    }\n}\n')
     fexe = os.path.join(tmp, "fd2")
@@ -2863,7 +2863,7 @@ def h56_r6():
 
 
 # ======================================================================================================================
-# H7: módulos (import "ruta.kilo", pub, espacios de nombres, ciclos, ruta confinada)
+# H7: módulos (import "ruta.tnax", pub, espacios de nombres, ciclos, ruta confinada)
 # ======================================================================================================================
 def _h7_tree(base, files):
     """Crea un proyecto: files = {ruta: texto | bytes | ("symlink", destino) | ("dir",) | ("fifo",)}."""
@@ -2884,7 +2884,7 @@ def _h7_tree(base, files):
     return base
 
 
-def _h7_check(base, main="main.kilo"):
+def _h7_check(base, main="main.tnax"):
     """check --json de un proyecto; devuelve el dict del JSON (o {'raw': ...})."""
     r = run(["check", os.path.join(base, main), "--json"], timeout=120)
     try:
@@ -2913,8 +2913,8 @@ pub fn id[T](x: T) -> T { return x }
 pub fn suma(xs: List[Int]) -> Int { return fold(xs, 0, fn(a: Int, b: Int) -> Int { return a + b }) }
 """
 
-H7_MAIN = """import "lib/geo.kilo"
-import "util.kilo" as u
+H7_MAIN = """import "lib/geo.tnax"
+import "util.tnax" as u
 
 fn main() {
     let p = geo.Punto { x: 3, y: 4 }
@@ -2938,7 +2938,7 @@ def h7_modules():
     def proj(name, files):
         return _h7_tree(os.path.join(base, name), files)
 
-    def err(name, files, code, file=None, line=None, text=None, main="main.kilo"):
+    def err(name, files, code, file=None, line=None, text=None, main="main.tnax"):
         b = proj(name, files)
         d = _h7_check(b, main)
         good = d.get("code") == code and d["rc"] == 1
@@ -2952,208 +2952,208 @@ def h7_modules():
         return d
 
     # 1. programa multi-módulo: espacios de nombres, enum/struct/genéricos/lambdas entre módulos; normal y --sanitize
-    b = proj("ok1", {"main.kilo": H7_MAIN, "lib/geo.kilo": H7_GEO, "util.kilo": "pub fn doble(n: Int) -> Int { return n * 2 }\n"})
+    b = proj("ok1", {"main.tnax": H7_MAIN, "lib/geo.tnax": H7_GEO, "util.tnax": "pub fn doble(n: Int) -> Int { return n * 2 }\n"})
     for san in ([], ["--sanitize"]):
-        r = run(["run", os.path.join(b, "main.kilo"), *san], timeout=300)
+        r = run(["run", os.path.join(b, "main.tnax"), *san], timeout=300)
         check(f"h7/ok1{san}", r.returncode == 0 and r.stdout.decode() == H7_MAIN_OUT, f"{r.returncode} {r.stdout!r} {r.stderr[:300]!r}")
     d = _h7_check(b)
-    check("h7/check-json-modules", d.get("ok") is True and len(d.get("modules", [])) == 3 and d["modules"][0].endswith("main.kilo"), str(d))
+    check("h7/check-json-modules", d.get("ok") is True and len(d.get("modules", [])) == 3 and d["modules"][0].endswith("main.tnax"), str(d))
     # build multi-archivo
-    r = run(["build", os.path.join(b, "main.kilo"), "-o", os.path.join(b, "prog")], timeout=300)
+    r = run(["build", os.path.join(b, "main.tnax"), "-o", os.path.join(b, "prog")], timeout=300)
     r2 = subprocess.run([os.path.join(b, "prog")], capture_output=True)
     check("h7/build", r.returncode == 0 and r2.stdout.decode() == H7_MAIN_OUT, f"{r.stderr[:200]!r} {r2.stdout!r}")
-    r = run(["c", os.path.join(b, "main.kilo")])
+    r = run(["c", os.path.join(b, "main.tnax")])
     check("h7/c", r.returncode == 0 and b"K_MODFILES" in r.stdout and r.stdout.count(b"f_norma2__m1(") >= 2, r.stderr[:200].decode())
 
     # 1b. mezcla: struct con campo que se llama como un alias, listas/Map/lambdas/sort_by/Result/enum de otros módulos
-    b = proj("mezcla", {"main.kilo": 'import "a.kilo"\nimport "b.kilo" as bb\n\nstruct Envoltorio {\n    a: Int\n    bb: List[a.Item]\n}\n\nfn main() {\n    let it = a.mk(3)\n    let e = Envoltorio { a: 1, bb: [it, a.mk(4)] }\n    print(e.bb[1].n, e.a)\n    let m0: Map[Text, a.Item] = {}\n    let m = put(m0, "k", it)\n    print(get(m, "k"))\n    let f = fn(x: Int) -> Int { return a.cuad(x) + bb.fact(4) }\n    print(f(5))\n    print(map([1, 2, 3], a.cuad), bb.fact(10))\n    print(sort_by([a.mk(9), a.mk(2)], fn(i: a.Item, j: a.Item) -> Bool { return i.n < j.n }))\n    match bb.parse("x") {\n        Ok(v) => { print(v) }\n        Err(msg) => { print("err:", msg) }\n    }\n    match bb.dir(3) {\n        bb.Norte(d) => { print("norte", d) }\n        bb.Sur => { print("sur") }\n    }\n}\n', "a.kilo": 'pub struct Item { n: Int }\npub fn mk(n: Int) -> Item { return Item { n: n } }\npub pure fn cuad(x: Int) -> Int { return x * x }\n', "b.kilo": 'import "a.kilo"\npub enum Dir { Norte(Int)\n Sur }\npub fn fact(n: Int) -> Int {\n    if n <= 1 { return 1 }\n    return n * fact(n - 1)\n}\npub fn parse(t: Text) -> Result[Int] {\n    match parse_int(t) {\n        Some(v) => { return Ok(v + a.cuad(2)) }\n        None => { return Err("no es número: \\(t)") }\n    }\n}\npub fn dir(n: Int) -> Dir {\n    if n > 2 { return Norte(n) }\n    return Sur\n}\n'})
+    b = proj("mezcla", {"main.tnax": 'import "a.tnax"\nimport "b.tnax" as bb\n\nstruct Envoltorio {\n    a: Int\n    bb: List[a.Item]\n}\n\nfn main() {\n    let it = a.mk(3)\n    let e = Envoltorio { a: 1, bb: [it, a.mk(4)] }\n    print(e.bb[1].n, e.a)\n    let m0: Map[Text, a.Item] = {}\n    let m = put(m0, "k", it)\n    print(get(m, "k"))\n    let f = fn(x: Int) -> Int { return a.cuad(x) + bb.fact(4) }\n    print(f(5))\n    print(map([1, 2, 3], a.cuad), bb.fact(10))\n    print(sort_by([a.mk(9), a.mk(2)], fn(i: a.Item, j: a.Item) -> Bool { return i.n < j.n }))\n    match bb.parse("x") {\n        Ok(v) => { print(v) }\n        Err(msg) => { print("err:", msg) }\n    }\n    match bb.dir(3) {\n        bb.Norte(d) => { print("norte", d) }\n        bb.Sur => { print("sur") }\n    }\n}\n', "a.tnax": 'pub struct Item { n: Int }\npub fn mk(n: Int) -> Item { return Item { n: n } }\npub pure fn cuad(x: Int) -> Int { return x * x }\n', "b.tnax": 'import "a.tnax"\npub enum Dir { Norte(Int)\n Sur }\npub fn fact(n: Int) -> Int {\n    if n <= 1 { return 1 }\n    return n * fact(n - 1)\n}\npub fn parse(t: Text) -> Result[Int] {\n    match parse_int(t) {\n        Some(v) => { return Ok(v + a.cuad(2)) }\n        None => { return Err("no es número: \\(t)") }\n    }\n}\npub fn dir(n: Int) -> Dir {\n    if n > 2 { return Norte(n) }\n    return Sur\n}\n'})
     for san in ([], ["--sanitize"]):
-        r = run(["run", os.path.join(b, "main.kilo"), *san], timeout=300)
+        r = run(["run", os.path.join(b, "main.tnax"), *san], timeout=300)
         check(f"h7/mezcla{san}", r.returncode == 0 and r.stdout.decode() == "4 1\nSome(Item{n: 3})\n49\n[1, 4, 9] 3628800\n[Item{n: 2}, Item{n: 9}]\nerr: no es número: x\nnorte 3\n",
               f"{r.returncode} {r.stdout!r} {r.stderr[:300]!r}")
     # 1c. errores en ejecución con el archivo del módulo (división por cero, desbordamiento)
-    b = proj("rt-div", {"main.kilo": 'import "lib/m.kilo"\nfn main() { print(m.div(1, 0)) }\n', "lib/m.kilo": "pub fn div(a: Int, b: Int) -> Int {\n    return a / b\n}\n"})
-    r = run(["run", os.path.join(b, "main.kilo")])
-    check("h7/rt-div", r.returncode == 70 and r.stderr.decode() == "kilo: error en lib/m.kilo, línea 2: división por cero\n", f"{r.returncode} {r.stderr!r}")
+    b = proj("rt-div", {"main.tnax": 'import "lib/m.tnax"\nfn main() { print(m.div(1, 0)) }\n', "lib/m.tnax": "pub fn div(a: Int, b: Int) -> Int {\n    return a / b\n}\n"})
+    r = run(["run", os.path.join(b, "main.tnax")])
+    check("h7/rt-div", r.returncode == 70 and r.stderr.decode() == "tenaxo: error en lib/m.tnax, línea 2: división por cero\n", f"{r.returncode} {r.stderr!r}")
     # 2. diamante: un módulo importado por varios se compila UNA vez (una sola definición en el C, una sola entrada en la lista)
     b = proj("diamante", {
-        "main.kilo": 'import "a.kilo"\nimport "b.kilo"\nimport "c.kilo"\nfn main() { print(a.fa(1), b.fb(1), c.base(1)) }\n',
-        "a.kilo": 'import "c.kilo"\npub fn fa(x: Int) -> Int { return c.base(x) + 10 }\n',
-        "b.kilo": 'import "c.kilo"\npub fn fb(x: Int) -> Int { return c.base(x) + 20 }\n',
-        "c.kilo": "pub fn base(x: Int) -> Int { return x * 2 }\n"})
-    r = run(["run", os.path.join(b, "main.kilo")])
+        "main.tnax": 'import "a.tnax"\nimport "b.tnax"\nimport "c.tnax"\nfn main() { print(a.fa(1), b.fb(1), c.base(1)) }\n',
+        "a.tnax": 'import "c.tnax"\npub fn fa(x: Int) -> Int { return c.base(x) + 10 }\n',
+        "b.tnax": 'import "c.tnax"\npub fn fb(x: Int) -> Int { return c.base(x) + 20 }\n',
+        "c.tnax": "pub fn base(x: Int) -> Int { return x * 2 }\n"})
+    r = run(["run", os.path.join(b, "main.tnax")])
     check("h7/diamante-run", r.stdout.decode() == "12 22 2\n", f"{r.stdout!r} {r.stderr[:200]!r}")
-    csrc = run(["c", os.path.join(b, "main.kilo")]).stdout.decode()
+    csrc = run(["c", os.path.join(b, "main.tnax")]).stdout.decode()
     defs = [l for l in csrc.splitlines() if l.startswith("static int64_t f_base__m") and l.endswith("{")]
-    check("h7/diamante-una-vez", len(defs) == 1 and csrc.splitlines()[0].count('"c.kilo"') == 1, f"{defs} {csrc.splitlines()[0]}")
+    check("h7/diamante-una-vez", len(defs) == 1 and csrc.splitlines()[0].count('"c.tnax"') == 1, f"{defs} {csrc.splitlines()[0]}")
 
     # 3. mismo nombre en módulos distintos y en main; nombres adversariales que imitan el nombre interno
     b = proj("colision", {
-        "main.kilo": 'import "x/util.kilo" as ux\nimport "y/util.kilo" as uy\n'
+        "main.tnax": 'import "x/util.tnax" as ux\nimport "y/util.tnax" as uy\n'
                      'struct Punto { v: Int }\nenum Color { Rojo\n Azul }\n'
                      'fn helper() -> Int { return 1 }\n'
                      'fn helper__m1() -> Int { return 100 }\nfn helper__m1_() -> Int { return 200 }\nfn helper__m2() -> Int { return 300 }\n'
                      'fn main() {\n  print(helper(), ux.helper(), uy.helper(), helper__m1(), helper__m1_(), helper__m2())\n'
                      '  print(Punto { v: 1 }, ux.Punto { v: 2, w: 3 }, uy.Punto { v: 9 }, Rojo, ux.Rojo, uy.Rojo)\n}\n',
-        "x/util.kilo": "pub fn helper() -> Int { return 2 }\npub struct Punto { v: Int\n w: Int }\npub enum Color { Rojo\n Verde }\n",
-        "y/util.kilo": "pub fn helper() -> Int { return 3 }\npub struct Punto { v: Int }\npub enum Color { Rojo }\n"})
-    r = run(["run", os.path.join(b, "main.kilo")])
+        "x/util.tnax": "pub fn helper() -> Int { return 2 }\npub struct Punto { v: Int\n w: Int }\npub enum Color { Rojo\n Verde }\n",
+        "y/util.tnax": "pub fn helper() -> Int { return 3 }\npub struct Punto { v: Int }\npub enum Color { Rojo }\n"})
+    r = run(["run", os.path.join(b, "main.tnax")])
     check("h7/colision", r.stdout.decode() == "1 2 3 100 200 300\nPunto{v: 1} Punto{v: 2, w: 3} Punto{v: 9} Rojo Rojo Rojo\n",
           f"{r.stdout!r} {r.stderr[:300]!r}")
 
     # 4. un módulo sin `pub` no exporta nada; privado inaccesible incluso escribiendo el nombre interno
-    err("priv-fn", {"main.kilo": 'import "m.kilo"\nfn main() { print(m.oculta(1)) }\n', "m.kilo": "fn oculta(x: Int) -> Int { return x }\npub fn visible() -> Int { return 1 }\n"},
-        "K078", "main.kilo", 2, "pub")
-    err("priv-struct", {"main.kilo": 'import "m.kilo"\nfn main() { print(m.S { a: 1 }) }\n', "m.kilo": "struct S { a: Int }\n"}, "K078", "main.kilo", 2)
-    err("priv-variante", {"main.kilo": 'import "m.kilo"\nfn main() { print(m.A) }\n', "m.kilo": "enum E { A }\npub fn f() {}\n"}, "K078", "main.kilo", 2)
-    err("priv-forjado", {"main.kilo": 'import "m.kilo"\nfn main() { print(oculta__m1(1)) }\n', "m.kilo": "fn oculta(x: Int) -> Int { return x }\n"}, "K043", "main.kilo", 2)
-    err("no-existe-miembro", {"main.kilo": 'import "m.kilo"\nfn main() { print(m.nada(1)) }\n', "m.kilo": "pub fn algo() {}\n"}, "K077", "main.kilo", 2, "algo")
-    err("modulo-como-valor", {"main.kilo": 'import "m.kilo"\nfn main() { let a = m\n print(a) }\n', "m.kilo": "pub fn algo() {}\n"}, "K077", "main.kilo", 2)
-    err("tipo-privado-en-pub", {"main.kilo": 'import "m.kilo"\nfn main() {}\n', "m.kilo": "struct P { a: Int }\npub fn f() -> P { return P { a: 1 } }\n"}, "K078", "m.kilo", 2)
-    err("variable-como-modulo", {"main.kilo": 'import "m.kilo"\nfn main() { let m = 1\n print(m) }\n', "m.kilo": "pub fn algo() {}\n"}, "K023", "main.kilo", 2)
+    err("priv-fn", {"main.tnax": 'import "m.tnax"\nfn main() { print(m.oculta(1)) }\n', "m.tnax": "fn oculta(x: Int) -> Int { return x }\npub fn visible() -> Int { return 1 }\n"},
+        "K078", "main.tnax", 2, "pub")
+    err("priv-struct", {"main.tnax": 'import "m.tnax"\nfn main() { print(m.S { a: 1 }) }\n', "m.tnax": "struct S { a: Int }\n"}, "K078", "main.tnax", 2)
+    err("priv-variante", {"main.tnax": 'import "m.tnax"\nfn main() { print(m.A) }\n', "m.tnax": "enum E { A }\npub fn f() {}\n"}, "K078", "main.tnax", 2)
+    err("priv-forjado", {"main.tnax": 'import "m.tnax"\nfn main() { print(oculta__m1(1)) }\n', "m.tnax": "fn oculta(x: Int) -> Int { return x }\n"}, "K043", "main.tnax", 2)
+    err("no-existe-miembro", {"main.tnax": 'import "m.tnax"\nfn main() { print(m.nada(1)) }\n', "m.tnax": "pub fn algo() {}\n"}, "K077", "main.tnax", 2, "algo")
+    err("modulo-como-valor", {"main.tnax": 'import "m.tnax"\nfn main() { let a = m\n print(a) }\n', "m.tnax": "pub fn algo() {}\n"}, "K077", "main.tnax", 2)
+    err("tipo-privado-en-pub", {"main.tnax": 'import "m.tnax"\nfn main() {}\n', "m.tnax": "struct P { a: Int }\npub fn f() -> P { return P { a: 1 } }\n"}, "K078", "m.tnax", 2)
+    err("variable-como-modulo", {"main.tnax": 'import "m.tnax"\nfn main() { let m = 1\n print(m) }\n', "m.tnax": "pub fn algo() {}\n"}, "K023", "main.tnax", 2)
 
     # 5. ciclos (la cadena en el mensaje)
-    d = err("ciclo-directo", {"main.kilo": 'import "a.kilo"\nfn main() {}\n', "a.kilo": 'import "b.kilo"\npub fn fa() {}\n', "b.kilo": 'import "a.kilo"\npub fn fb() {}\n'},
-            "K028", "b.kilo", 1, "a.kilo -> b.kilo -> a.kilo")
-    err("ciclo-propio", {"main.kilo": 'import "a.kilo"\nfn main() {}\n', "a.kilo": 'import "a.kilo"\npub fn fa() {}\n'}, "K028", "a.kilo", 1, "a.kilo -> a.kilo")
-    err("ciclo-con-main", {"main.kilo": 'import "a.kilo"\nfn main() {}\n', "a.kilo": 'import "main.kilo"\npub fn fa() {}\n'}, "K028", "a.kilo", 1, "main.kilo -> a.kilo -> main.kilo")
-    err("ciclo-largo", {"main.kilo": 'import "a.kilo"\nfn main() {}\n', "a.kilo": 'import "d/b.kilo"\n', "d/b.kilo": 'import "c.kilo"\n', "c.kilo": 'import "d/b.kilo"\n'},
-        "K028", "c.kilo", 1, "d/b.kilo -> c.kilo -> d/b.kilo")
+    d = err("ciclo-directo", {"main.tnax": 'import "a.tnax"\nfn main() {}\n', "a.tnax": 'import "b.tnax"\npub fn fa() {}\n', "b.tnax": 'import "a.tnax"\npub fn fb() {}\n'},
+            "K028", "b.tnax", 1, "a.tnax -> b.tnax -> a.tnax")
+    err("ciclo-propio", {"main.tnax": 'import "a.tnax"\nfn main() {}\n', "a.tnax": 'import "a.tnax"\npub fn fa() {}\n'}, "K028", "a.tnax", 1, "a.tnax -> a.tnax")
+    err("ciclo-con-main", {"main.tnax": 'import "a.tnax"\nfn main() {}\n', "a.tnax": 'import "main.tnax"\npub fn fa() {}\n'}, "K028", "a.tnax", 1, "main.tnax -> a.tnax -> main.tnax")
+    err("ciclo-largo", {"main.tnax": 'import "a.tnax"\nfn main() {}\n', "a.tnax": 'import "d/b.tnax"\n', "d/b.tnax": 'import "c.tnax"\n', "c.tnax": 'import "d/b.tnax"\n'},
+        "K028", "c.tnax", 1, "d/b.tnax -> c.tnax -> d/b.tnax")
 
     # 6. rutas fuera del proyecto
-    outside = proj("fuera_dir", {"secreto.kilo": "pub fn s() -> Int { return 1 }\n"})
-    for nm, path in [("dotdot", "../fuera_dir/secreto.kilo"), ("dotdot-medio", "lib/../x.kilo"), ("absoluta", outside + "/secreto.kilo"),
-                     ("punto", "./x.kilo"), ("vacia", ""), ("doble-barra", "a//x.kilo"), ("sin-ext", "x"), ("solo-ext", ".kilo"),
-                     ("barra-inv", "a\\\\x.kilo"), ("nul", "x\\0.kilo"), ("oculto", ".oculto/x.kilo"), ("espacio", "a b.kilo"),
-                     ("tilde", "~/x.kilo"), ("final-barra", "lib/"), ("acento", "ñ.kilo")]:
-        err("ruta-" + nm, {"main.kilo": f'import "{path}"\nfn main() {{}}\n', "x.kilo": "pub fn f() {}\n"}, "K026", "main.kilo", 1)
-    err("ruta-larga", {"main.kilo": 'import "' + "a/" * 150 + 'x.kilo"\nfn main() {}\n'}, "K026", "main.kilo", 1)
-    err("ruta-interpolada", {"main.kilo": 'import "a\\(1).kilo"\nfn main() {}\n'}, "K026", "main.kilo", 1)
-    err("import-sin-texto", {"main.kilo": 'import util\nfn main() {}\n'}, "K026", "main.kilo", 1)
+    outside = proj("fuera_dir", {"secreto.tnax": "pub fn s() -> Int { return 1 }\n"})
+    for nm, path in [("dotdot", "../fuera_dir/secreto.tnax"), ("dotdot-medio", "lib/../x.tnax"), ("absoluta", outside + "/secreto.tnax"),
+                     ("punto", "./x.tnax"), ("vacia", ""), ("doble-barra", "a//x.tnax"), ("sin-ext", "x"), ("solo-ext", ".tnax"),
+                     ("barra-inv", "a\\\\x.tnax"), ("nul", "x\\0.tnax"), ("oculto", ".oculto/x.tnax"), ("espacio", "a b.tnax"),
+                     ("tilde", "~/x.tnax"), ("final-barra", "lib/"), ("acento", "ñ.tnax")]:
+        err("ruta-" + nm, {"main.tnax": f'import "{path}"\nfn main() {{}}\n', "x.tnax": "pub fn f() {}\n"}, "K026", "main.tnax", 1)
+    err("ruta-larga", {"main.tnax": 'import "' + "a/" * 150 + 'x.tnax"\nfn main() {}\n'}, "K026", "main.tnax", 1)
+    err("ruta-interpolada", {"main.tnax": 'import "a\\(1).tnax"\nfn main() {}\n'}, "K026", "main.tnax", 1)
+    err("import-sin-texto", {"main.tnax": 'import util\nfn main() {}\n'}, "K026", "main.tnax", 1)
     # 7. symlinks (todos se rechazan: fuera y dentro) y archivos especiales
-    ext = proj("ext_real", {"secreto.kilo": "pub fn s() -> Int { return 1 }\n", "d/x.kilo": "pub fn s() -> Int { return 2 }\n"})
-    err("symlink-archivo-fuera", {"main.kilo": 'import "ln.kilo"\nfn main() {}\n', "ln.kilo": ("symlink", ext + "/secreto.kilo")}, "K027", "main.kilo", 1)
-    err("symlink-dir-fuera", {"main.kilo": 'import "ld/x.kilo"\nfn main() {}\n', "ld": ("symlink", ext + "/d")}, "K027", "main.kilo", 1)
-    err("symlink-relativo-fuera", {"main.kilo": 'import "ln.kilo"\nfn main() {}\n', "ln.kilo": ("symlink", "../ext_real/secreto.kilo")}, "K027", "main.kilo", 1)
-    err("symlink-interno", {"main.kilo": 'import "ln.kilo"\nfn main() {}\n', "real.kilo": "pub fn f() {}\n", "ln.kilo": ("symlink", "real.kilo")}, "K027", "main.kilo", 1)
-    err("symlink-colgante", {"main.kilo": 'import "ln.kilo"\nfn main() {}\n', "ln.kilo": ("symlink", "no_existe.kilo")}, "K027", "main.kilo", 1)
-    err("symlink-bucle", {"main.kilo": 'import "ln.kilo"\nfn main() {}\n', "ln.kilo": ("symlink", "ln.kilo")}, "K027", "main.kilo", 1)
-    err("modulo-inexistente", {"main.kilo": 'import "nada.kilo"\nfn main() {}\n'}, "K027", "main.kilo", 1, "no existe")
-    err("modulo-carpeta", {"main.kilo": 'import "d.kilo"\nfn main() {}\n', "d.kilo": ("dir",)}, "K027", "main.kilo", 1)
-    err("modulo-fifo", {"main.kilo": 'import "p.kilo"\nfn main() {}\n', "p.kilo": ("fifo",)}, "K027", "main.kilo", 1)
-    err("modulo-no-utf8", {"main.kilo": 'import "p.kilo"\nfn main() {}\n', "p.kilo": b"pub fn f() {}\n\xff\xfe\n"}, "K000", "main.kilo", 1)
-    err("modulo-gigante", {"main.kilo": 'import "p.kilo"\nfn main() {}\n', "p.kilo": b"// " + b"x" * 1_000_001 + b"\n"}, "K000", "main.kilo", 1)
+    ext = proj("ext_real", {"secreto.tnax": "pub fn s() -> Int { return 1 }\n", "d/x.tnax": "pub fn s() -> Int { return 2 }\n"})
+    err("symlink-archivo-fuera", {"main.tnax": 'import "ln.tnax"\nfn main() {}\n', "ln.tnax": ("symlink", ext + "/secreto.tnax")}, "K027", "main.tnax", 1)
+    err("symlink-dir-fuera", {"main.tnax": 'import "ld/x.tnax"\nfn main() {}\n', "ld": ("symlink", ext + "/d")}, "K027", "main.tnax", 1)
+    err("symlink-relativo-fuera", {"main.tnax": 'import "ln.tnax"\nfn main() {}\n', "ln.tnax": ("symlink", "../ext_real/secreto.tnax")}, "K027", "main.tnax", 1)
+    err("symlink-interno", {"main.tnax": 'import "ln.tnax"\nfn main() {}\n', "real.tnax": "pub fn f() {}\n", "ln.tnax": ("symlink", "real.tnax")}, "K027", "main.tnax", 1)
+    err("symlink-colgante", {"main.tnax": 'import "ln.tnax"\nfn main() {}\n', "ln.tnax": ("symlink", "no_existe.tnax")}, "K027", "main.tnax", 1)
+    err("symlink-bucle", {"main.tnax": 'import "ln.tnax"\nfn main() {}\n', "ln.tnax": ("symlink", "ln.tnax")}, "K027", "main.tnax", 1)
+    err("modulo-inexistente", {"main.tnax": 'import "nada.tnax"\nfn main() {}\n'}, "K027", "main.tnax", 1, "no existe")
+    err("modulo-carpeta", {"main.tnax": 'import "d.tnax"\nfn main() {}\n', "d.tnax": ("dir",)}, "K027", "main.tnax", 1)
+    err("modulo-fifo", {"main.tnax": 'import "p.tnax"\nfn main() {}\n', "p.tnax": ("fifo",)}, "K027", "main.tnax", 1)
+    err("modulo-no-utf8", {"main.tnax": 'import "p.tnax"\nfn main() {}\n', "p.tnax": b"pub fn f() {}\n\xff\xfe\n"}, "K000", "main.tnax", 1)
+    err("modulo-gigante", {"main.tnax": 'import "p.tnax"\nfn main() {}\n', "p.tnax": b"// " + b"x" * 1_000_001 + b"\n"}, "K000", "main.tnax", 1)
     # main que es un symlink: la raíz es la carpeta del enlace (comportamiento documentado)
     # 8. main/use io en módulos
-    err("main-en-modulo", {"main.kilo": 'import "m.kilo"\nfn main() {}\n', "m.kilo": "fn main() {}\npub fn f() {}\n"}, "K085", "m.kilo", 1)
-    err("main-pub-en-modulo", {"main.kilo": 'import "m.kilo"\nfn main() {}\n', "m.kilo": "pub fn f() {}\n\npub fn main() {}\n"}, "K085", "m.kilo", 3)
-    err("use-io-en-modulo", {"main.kilo": 'use io\nimport "m.kilo"\nfn main(ctx: Ctx) {}\n', "m.kilo": "use io\npub fn f() {}\n"}, "K085", "m.kilo", 1)
-    err("modulo-sin-ctx", {"main.kilo": 'import "m.kilo"\nfn main() { m.f() }\n', "m.kilo": "pub fn f(c: Ctx) {}\n"}, "K004", "m.kilo", 1)
-    err("modulo-print-en-io", {"main.kilo": 'use io\nimport "m.kilo"\nfn main(ctx: Ctx) { m.f() }\n', "m.kilo": 'pub fn f() { print("a") }\n'}, "K087", "m.kilo", 1)
-    err("modulo-construye-ctx", {"main.kilo": 'use io\nimport "m.kilo"\nfn main(ctx: Ctx) { m.f() }\n', "m.kilo": 'pub fn f() { let c = Ctx { h: 255 } }\n'}, "K086", "m.kilo", 1)
+    err("main-en-modulo", {"main.tnax": 'import "m.tnax"\nfn main() {}\n', "m.tnax": "fn main() {}\npub fn f() {}\n"}, "K085", "m.tnax", 1)
+    err("main-pub-en-modulo", {"main.tnax": 'import "m.tnax"\nfn main() {}\n', "m.tnax": "pub fn f() {}\n\npub fn main() {}\n"}, "K085", "m.tnax", 3)
+    err("use-io-en-modulo", {"main.tnax": 'use io\nimport "m.tnax"\nfn main(ctx: Ctx) {}\n', "m.tnax": "use io\npub fn f() {}\n"}, "K085", "m.tnax", 1)
+    err("modulo-sin-ctx", {"main.tnax": 'import "m.tnax"\nfn main() { m.f() }\n', "m.tnax": "pub fn f(c: Ctx) {}\n"}, "K004", "m.tnax", 1)
+    err("modulo-print-en-io", {"main.tnax": 'use io\nimport "m.tnax"\nfn main(ctx: Ctx) { m.f() }\n', "m.tnax": 'pub fn f() { print("a") }\n'}, "K087", "m.tnax", 1)
+    err("modulo-construye-ctx", {"main.tnax": 'use io\nimport "m.tnax"\nfn main(ctx: Ctx) { m.f() }\n', "m.tnax": 'pub fn f() { let c = Ctx { h: 255 } }\n'}, "K086", "m.tnax", 1)
     # E/S: Ctx llega por parámetro y se respetan las capacidades (--allow) en el módulo
-    b = proj("io-ok", {"main.kilo": 'use io\nimport "out.kilo"\nfn main(ctx: Ctx) -> Int {\n  out.say(ctx, "hola")\n  return out.leer(ctx, "no.txt")\n}\n',
-                       "out.kilo": 'pub fn say(ctx: Ctx, t: Text) {\n  match write_line(ctx, t) {\n    Ok(n) => { return }\n    Err(e) => { return }\n  }\n}\n'
+    b = proj("io-ok", {"main.tnax": 'use io\nimport "out.tnax"\nfn main(ctx: Ctx) -> Int {\n  out.say(ctx, "hola")\n  return out.leer(ctx, "no.txt")\n}\n',
+                       "out.tnax": 'pub fn say(ctx: Ctx, t: Text) {\n  match write_line(ctx, t) {\n    Ok(n) => { return }\n    Err(e) => { return }\n  }\n}\n'
                                    'pub fn leer(ctx: Ctx, f: Text) -> Int {\n  match read_file(ctx, f) {\n    Ok(t) => { return 0 }\n    Err(e) => { return 3 }\n  }\n}\n'})
-    r = run(["run", os.path.join(b, "main.kilo"), "--allow", "write"])
+    r = run(["run", os.path.join(b, "main.tnax"), "--allow", "write"])
     check("h7/io-con-ctx", r.returncode == 3 and r.stdout.decode() == "hola\n", f"{r.returncode} {r.stdout!r} {r.stderr[:200]!r}")
-    r = run(["run", os.path.join(b, "main.kilo")])       # sin --allow write: el módulo no puede escribir (Err K090 ignorado)
+    r = run(["run", os.path.join(b, "main.tnax")])       # sin --allow write: el módulo no puede escribir (Err K090 ignorado)
     check("h7/io-sin-capacidad", r.returncode == 3 and r.stdout == b"", f"{r.returncode} {r.stdout!r}")
 
     # 9. pureza entre módulos
-    err("pure-llama-impura", {"main.kilo": 'import "m.kilo"\nfn main() { print(m.p(1)) }\n', "m.kilo": "fn imp(x: Int) -> Int { return x }\npub pure fn p(x: Int) -> Int { return imp(x) }\n"}, "K044", "m.kilo", 2)
-    err("pure-llama-impura-de-otro-modulo", {"main.kilo": 'import "m.kilo"\npure fn q(x: Int) -> Int { return m.imp(x) }\nfn main() { print(q(1)) }\n',
-                                              "m.kilo": "pub fn imp(x: Int) -> Int { return x }\n"}, "K044", "main.kilo", 2)
-    b = proj("pure-ok", {"main.kilo": 'import "m.kilo"\npure fn q(x: Int) -> Int { return m.p(x) + 1 }\nfn main() { print(q(1)) }\n',
-                         "m.kilo": "pub pure fn p(x: Int) -> Int { return x * 5 }\n"})
-    r = run(["run", os.path.join(b, "main.kilo")])
+    err("pure-llama-impura", {"main.tnax": 'import "m.tnax"\nfn main() { print(m.p(1)) }\n', "m.tnax": "fn imp(x: Int) -> Int { return x }\npub pure fn p(x: Int) -> Int { return imp(x) }\n"}, "K044", "m.tnax", 2)
+    err("pure-llama-impura-de-otro-modulo", {"main.tnax": 'import "m.tnax"\npure fn q(x: Int) -> Int { return m.imp(x) }\nfn main() { print(q(1)) }\n',
+                                              "m.tnax": "pub fn imp(x: Int) -> Int { return x }\n"}, "K044", "main.tnax", 2)
+    b = proj("pure-ok", {"main.tnax": 'import "m.tnax"\npure fn q(x: Int) -> Int { return m.p(x) + 1 }\nfn main() { print(q(1)) }\n',
+                         "m.tnax": "pub pure fn p(x: Int) -> Int { return x * 5 }\n"})
+    r = run(["run", os.path.join(b, "main.tnax")])
     check("h7/pure-ok", r.stdout == b"6\n", f"{r.stdout!r} {r.stderr[:200]!r}")
 
     # 9b. un módulo no ve lo que declara el principal ni puede llamar a main (nada global sin importar)
-    err("modulo-ve-fn-de-main", {"main.kilo": 'import "m.kilo"\nfn secreto() -> Int { return 1 }\nfn main() { print(m.f()) }\n', "m.kilo": "pub fn f() -> Int { return secreto() }\n"}, "K043", "m.kilo", 1)
-    err("modulo-ve-tipo-de-main", {"main.kilo": 'import "m.kilo"\nstruct S { a: Int }\nfn main() { print(m.f()) }\n', "m.kilo": "pub fn f() -> Int {\n let s = S { a: 1 }\n return 1\n}\n"}, "K006", "m.kilo", 2)
-    err("modulo-ve-variante-de-main", {"main.kilo": 'import "m.kilo"\nenum E { Uno }\nfn main() { print(m.f()) }\n', "m.kilo": "pub fn f() -> Int {\n let s = Uno\n return 1\n}\n"}, "K020", "m.kilo", 2)
-    err("modulo-llama-main", {"main.kilo": 'import "m.kilo"\nfn main() { m.f() }\n', "m.kilo": "pub fn f() { main() }\n"}, "K085", "m.kilo", 1)
-    err("modulo-ve-fn-de-otro-modulo", {"main.kilo": 'import "a.kilo"\nimport "b.kilo"\nfn main() { print(a.f()) }\n', "a.kilo": "pub fn f() -> Int { return g() }\n", "b.kilo": "pub fn g() -> Int { return 1 }\n"}, "K043", "a.kilo", 1)
-    err("import-main-por-nombre", {"main.kilo": 'import "lib/main.kilo"\nfn main() {}\n', "lib/main.kilo": "pub fn f() {}\n"}, "K079", "main.kilo", 1)
-    b = proj("build-pisa-modulo", {"main.kilo": 'import "m.kilo"\nfn main() { print(m.f()) }\n', "m.kilo": "pub fn f() -> Int { return 1 }\n"})
-    r = run(["build", os.path.join(b, "main.kilo"), "-o", os.path.join(b, "m.kilo")])
-    check("h7/build-no-pisa-modulo", r.returncode == 2 and open(os.path.join(b, "m.kilo")).read().startswith("pub fn f"), f"{r.returncode} {r.stderr[:200]!r}")
+    err("modulo-ve-fn-de-main", {"main.tnax": 'import "m.tnax"\nfn secreto() -> Int { return 1 }\nfn main() { print(m.f()) }\n', "m.tnax": "pub fn f() -> Int { return secreto() }\n"}, "K043", "m.tnax", 1)
+    err("modulo-ve-tipo-de-main", {"main.tnax": 'import "m.tnax"\nstruct S { a: Int }\nfn main() { print(m.f()) }\n', "m.tnax": "pub fn f() -> Int {\n let s = S { a: 1 }\n return 1\n}\n"}, "K006", "m.tnax", 2)
+    err("modulo-ve-variante-de-main", {"main.tnax": 'import "m.tnax"\nenum E { Uno }\nfn main() { print(m.f()) }\n', "m.tnax": "pub fn f() -> Int {\n let s = Uno\n return 1\n}\n"}, "K020", "m.tnax", 2)
+    err("modulo-llama-main", {"main.tnax": 'import "m.tnax"\nfn main() { m.f() }\n', "m.tnax": "pub fn f() { main() }\n"}, "K085", "m.tnax", 1)
+    err("modulo-ve-fn-de-otro-modulo", {"main.tnax": 'import "a.tnax"\nimport "b.tnax"\nfn main() { print(a.f()) }\n', "a.tnax": "pub fn f() -> Int { return g() }\n", "b.tnax": "pub fn g() -> Int { return 1 }\n"}, "K043", "a.tnax", 1)
+    err("import-main-por-nombre", {"main.tnax": 'import "lib/main.tnax"\nfn main() {}\n', "lib/main.tnax": "pub fn f() {}\n"}, "K079", "main.tnax", 1)
+    b = proj("build-pisa-modulo", {"main.tnax": 'import "m.tnax"\nfn main() { print(m.f()) }\n', "m.tnax": "pub fn f() -> Int { return 1 }\n"})
+    r = run(["build", os.path.join(b, "main.tnax"), "-o", os.path.join(b, "m.tnax")])
+    check("h7/build-no-pisa-modulo", r.returncode == 2 and open(os.path.join(b, "m.tnax")).read().startswith("pub fn f"), f"{r.returncode} {r.stderr[:200]!r}")
     # 10. duplicados y reservados dentro de un módulo; alias
-    err("dup-en-modulo", {"main.kilo": 'import "m.kilo"\nfn main() {}\n', "m.kilo": "pub fn Pt() {}\npub struct Pt { a: Int }\n"}, "K011", "m.kilo", 2)
-    err("dup-variante", {"main.kilo": 'import "m.kilo"\nfn main() {}\n', "m.kilo": "pub enum A { X\n Y }\npub enum B { X }\n"}, "K011", "m.kilo", 3)
-    err("modulo-fn-builtin", {"main.kilo": 'import "m.kilo"\nfn main() {}\n', "m.kilo": "pub fn len(x: Int) -> Int { return x }\n"}, "K011", "m.kilo", 1)
-    err("alias-repetido", {"main.kilo": 'import "a/u.kilo"\nimport "b/u.kilo"\nfn main() {}\n', "a/u.kilo": "pub fn f() {}\n", "b/u.kilo": "pub fn g() {}\n"}, "K079", "main.kilo", 2, "as")
-    err("import-repetido", {"main.kilo": 'import "u.kilo"\nimport "u.kilo" as v\nfn main() {}\n', "u.kilo": "pub fn f() {}\n"}, "K079", "main.kilo", 2)
-    err("alias-choca-con-decl", {"main.kilo": 'import "u.kilo"\nfn u() {}\nfn main() {}\n', "u.kilo": "pub fn f() {}\n"}, "K079", "main.kilo", 1)
-    err("alias-reservado", {"main.kilo": 'import "u.kilo" as len\nfn main() {}\n', "u.kilo": "pub fn f() {}\n"}, "K079", "main.kilo", 1)
-    err("alias-no-ident", {"main.kilo": 'import "mi-mod.kilo"\nfn main() {}\n', "mi-mod.kilo": "pub fn f() {}\n"}, "K079", "main.kilo", 1)
-    b = proj("alias-as", {"main.kilo": 'import "mi-mod.kilo" as mm\nfn main() { print(mm.f()) }\n', "mi-mod.kilo": "pub fn f() -> Int { return 4 }\n"})
-    r = run(["run", os.path.join(b, "main.kilo")])
+    err("dup-en-modulo", {"main.tnax": 'import "m.tnax"\nfn main() {}\n', "m.tnax": "pub fn Pt() {}\npub struct Pt { a: Int }\n"}, "K011", "m.tnax", 2)
+    err("dup-variante", {"main.tnax": 'import "m.tnax"\nfn main() {}\n', "m.tnax": "pub enum A { X\n Y }\npub enum B { X }\n"}, "K011", "m.tnax", 3)
+    err("modulo-fn-builtin", {"main.tnax": 'import "m.tnax"\nfn main() {}\n', "m.tnax": "pub fn len(x: Int) -> Int { return x }\n"}, "K011", "m.tnax", 1)
+    err("alias-repetido", {"main.tnax": 'import "a/u.tnax"\nimport "b/u.tnax"\nfn main() {}\n', "a/u.tnax": "pub fn f() {}\n", "b/u.tnax": "pub fn g() {}\n"}, "K079", "main.tnax", 2, "as")
+    err("import-repetido", {"main.tnax": 'import "u.tnax"\nimport "u.tnax" as v\nfn main() {}\n', "u.tnax": "pub fn f() {}\n"}, "K079", "main.tnax", 2)
+    err("alias-choca-con-decl", {"main.tnax": 'import "u.tnax"\nfn u() {}\nfn main() {}\n', "u.tnax": "pub fn f() {}\n"}, "K079", "main.tnax", 1)
+    err("alias-reservado", {"main.tnax": 'import "u.tnax" as len\nfn main() {}\n', "u.tnax": "pub fn f() {}\n"}, "K079", "main.tnax", 1)
+    err("alias-no-ident", {"main.tnax": 'import "mi-mod.tnax"\nfn main() {}\n', "mi-mod.tnax": "pub fn f() {}\n"}, "K079", "main.tnax", 1)
+    b = proj("alias-as", {"main.tnax": 'import "mi-mod.tnax" as mm\nfn main() { print(mm.f()) }\n', "mi-mod.tnax": "pub fn f() -> Int { return 4 }\n"})
+    r = run(["run", os.path.join(b, "main.tnax")])
     check("h7/alias-as", r.stdout == b"4\n", f"{r.stdout!r} {r.stderr[:200]!r}")
-    err("pub-mal-puesto", {"main.kilo": 'pub let x = 1\nfn main() {}\n'}, "K002", "main.kilo", 1)
-    err("pub-import", {"main.kilo": 'pub import "u.kilo"\nfn main() {}\n', "u.kilo": ""}, "K002", "main.kilo", 1)
+    err("pub-mal-puesto", {"main.tnax": 'pub let x = 1\nfn main() {}\n'}, "K002", "main.tnax", 1)
+    err("pub-import", {"main.tnax": 'pub import "u.tnax"\nfn main() {}\n', "u.tnax": ""}, "K002", "main.tnax", 1)
 
     # 11. posiciones de error: archivo:línea:columna del módulo correcto (tipos, sintaxis, léxico, anidados)
-    d = err("pos-tipo-en-modulo", {"main.kilo": 'import "lib/m.kilo"\nfn main() { print(m.f()) }\n', "lib/m.kilo": "// c\n\npub fn f() -> Int {\n    let x: Text = 5\n    return 1\n}\n"},
-            "K052", "lib/m.kilo", 4)
+    d = err("pos-tipo-en-modulo", {"main.tnax": 'import "lib/m.tnax"\nfn main() { print(m.f()) }\n', "lib/m.tnax": "// c\n\npub fn f() -> Int {\n    let x: Text = 5\n    return 1\n}\n"},
+            "K052", "lib/m.tnax", 4)
     check("h7/pos-col", d.get("col") == 9, str(d))
-    err("pos-sintaxis-en-modulo", {"main.kilo": 'import "m.kilo"\nfn main() {}\n', "m.kilo": "pub fn f( {\n}\n"}, "K003", "m.kilo", 1)
-    err("pos-lexico-en-modulo", {"main.kilo": 'import "m.kilo"\nfn main() {}\n', "m.kilo": "\n\npub fn f() { let a = 'x' }\n"}, "K001", "m.kilo", 3)
-    err("pos-anidado", {"main.kilo": 'import "a.kilo"\nfn main() {}\n', "a.kilo": 'import "b.kilo"\npub fn fa() {}\n', "b.kilo": "\n\n\npub fn fb() { let q = 1 + \"x\" }\n"}, "K032", "b.kilo", 4)
-    err("pos-main-con-modulos", {"main.kilo": 'import "m.kilo"\n\nfn main() { let a: Int = "x" }\n', "m.kilo": "pub fn f() {}\n"}, "K052", "main.kilo", 3)
-    err("pos-uso-privado-en-modulo-intermedio", {"main.kilo": 'import "a.kilo"\nfn main() { a.fa() }\n', "a.kilo": 'import "b.kilo"\npub fn fa() { b.hidden() }\n', "b.kilo": "fn hidden() {}\n"},
-        "K078", "a.kilo", 2)
-    err("mensaje-nombre-legible", {"main.kilo": 'import "m.kilo"\nfn main() { m.f(1, 2) }\n', "m.kilo": "pub fn f(a: Int) {}\n"}, "K045", "main.kilo", 2, "")
+    err("pos-sintaxis-en-modulo", {"main.tnax": 'import "m.tnax"\nfn main() {}\n', "m.tnax": "pub fn f( {\n}\n"}, "K003", "m.tnax", 1)
+    err("pos-lexico-en-modulo", {"main.tnax": 'import "m.tnax"\nfn main() {}\n', "m.tnax": "\n\npub fn f() { let a = 'x' }\n"}, "K001", "m.tnax", 3)
+    err("pos-anidado", {"main.tnax": 'import "a.tnax"\nfn main() {}\n', "a.tnax": 'import "b.tnax"\npub fn fa() {}\n', "b.tnax": "\n\n\npub fn fb() { let q = 1 + \"x\" }\n"}, "K032", "b.tnax", 4)
+    err("pos-main-con-modulos", {"main.tnax": 'import "m.tnax"\n\nfn main() { let a: Int = "x" }\n', "m.tnax": "pub fn f() {}\n"}, "K052", "main.tnax", 3)
+    err("pos-uso-privado-en-modulo-intermedio", {"main.tnax": 'import "a.tnax"\nfn main() { a.fa() }\n', "a.tnax": 'import "b.tnax"\npub fn fa() { b.hidden() }\n', "b.tnax": "fn hidden() {}\n"},
+        "K078", "a.tnax", 2)
+    err("mensaje-nombre-legible", {"main.tnax": 'import "m.tnax"\nfn main() { m.f(1, 2) }\n', "m.tnax": "pub fn f(a: Int) {}\n"}, "K045", "main.tnax", 2, "")
     d = _h7_check(os.path.join(base, "mensaje-nombre-legible"))
     check("h7/sin-nombre-interno", "__m" not in d.get("message", "") + d.get("hint", ""), str(d))
 
     # 12. errores en ejecución dentro de un módulo (archivo y línea) y en main
-    b = proj("rt-err", {"main.kilo": 'import "lib/m.kilo"\nfn main() {\n  print("a")\n  print(m.f([1, 2], 5))\n}\n', "lib/m.kilo": "// x\npub fn f(xs: List[Int], i: Int) -> Int {\n  return xs[i]\n}\n"})
-    r = run(["run", os.path.join(b, "main.kilo")])
-    check("h7/rt-err-modulo", r.returncode == 70 and r.stdout == b"a\n" and r.stderr.decode().startswith("kilo: error en lib/m.kilo, línea 3: índice 5 fuera de la lista"),
+    b = proj("rt-err", {"main.tnax": 'import "lib/m.tnax"\nfn main() {\n  print("a")\n  print(m.f([1, 2], 5))\n}\n', "lib/m.tnax": "// x\npub fn f(xs: List[Int], i: Int) -> Int {\n  return xs[i]\n}\n"})
+    r = run(["run", os.path.join(b, "main.tnax")])
+    check("h7/rt-err-modulo", r.returncode == 70 and r.stdout == b"a\n" and r.stderr.decode().startswith("tenaxo: error en lib/m.tnax, línea 3: índice 5 fuera de la lista"),
           f"{r.returncode} {r.stdout!r} {r.stderr[:200]!r}")
-    b = proj("rt-err2", {"main.kilo": 'import "m.kilo"\nfn main() {\n  let xs = [1]\n  print(m.f(1))\n  print(xs[3])\n}\n', "m.kilo": "pub fn f(x: Int) -> Int { return x }\n"})
-    r = run(["run", os.path.join(b, "main.kilo")])
-    check("h7/rt-err-main", r.returncode == 70 and r.stderr.decode().startswith("kilo: error en línea 5:"), f"{r.returncode} {r.stderr[:200]!r}")
+    b = proj("rt-err2", {"main.tnax": 'import "m.tnax"\nfn main() {\n  let xs = [1]\n  print(m.f(1))\n  print(xs[3])\n}\n', "m.tnax": "pub fn f(x: Int) -> Int { return x }\n"})
+    r = run(["run", os.path.join(b, "main.tnax")])
+    check("h7/rt-err-main", r.returncode == 70 and r.stderr.decode().startswith("tenaxo: error en línea 5:"), f"{r.returncode} {r.stderr[:200]!r}")
 
     # 13. límites: 64 módulos (incluido el principal) sí; 65 no; cadena de 32 sí; 33 no
     def chain(n):
-        f = {"main.kilo": 'import "m1.kilo"\nfn main() { print(m1.f()) }\n'}
+        f = {"main.tnax": 'import "m1.tnax"\nfn main() { print(m1.f()) }\n'}
         for i in range(1, n + 1):
-            f[f"m{i}.kilo"] = (f'import "m{i + 1}.kilo"\n' if i < n else "") + f"pub fn f() -> Int {{ return {'m' + str(i + 1) + '.f() + 1' if i < n else '1'} }}\n"
+            f[f"m{i}.tnax"] = (f'import "m{i + 1}.tnax"\n' if i < n else "") + f"pub fn f() -> Int {{ return {'m' + str(i + 1) + '.f() + 1' if i < n else '1'} }}\n"
         return f
     b = proj("cadena-31", chain(31))
-    r = run(["run", os.path.join(b, "main.kilo")], timeout=120)
+    r = run(["run", os.path.join(b, "main.tnax")], timeout=120)
     check("h7/cadena-31", r.stdout == b"31\n", f"{r.stdout!r} {r.stderr[:200]!r}")
     err("cadena-32", chain(32), "K029", None, None, "demasiado larga")
-    wide = {"main.kilo": "".join(f'import "w{i}.kilo"\n' for i in range(1, 64)) + "fn main() { print(w1.f()) }\n"}
+    wide = {"main.tnax": "".join(f'import "w{i}.tnax"\n' for i in range(1, 64)) + "fn main() { print(w1.f()) }\n"}
     for i in range(1, 64):
-        wide[f"w{i}.kilo"] = "pub fn f() -> Int { return 1 }\n"
+        wide[f"w{i}.tnax"] = "pub fn f() -> Int { return 1 }\n"
     b = proj("anchos-63", wide)
-    r = run(["run", os.path.join(b, "main.kilo")], timeout=120)
+    r = run(["run", os.path.join(b, "main.tnax")], timeout=120)
     check("h7/modulos-64", r.stdout == b"1\n", f"{r.stdout!r} {r.stderr[:200]!r}")
-    wide["main.kilo"] = "".join(f'import "w{i}.kilo"\n' for i in range(1, 65)) + "fn main() {}\n"
-    wide["w64.kilo"] = "pub fn f() -> Int { return 1 }\n"
+    wide["main.tnax"] = "".join(f'import "w{i}.tnax"\n' for i in range(1, 65)) + "fn main() {}\n"
+    wide["w64.tnax"] = "pub fn f() -> Int { return 1 }\n"
     err("anchos-64", wide, "K029", None, None, "demasiados módulos")
 
     # 14. import sin archivo en disco / varios módulos desde stdin no aplica; JSON de error incluye el archivo del módulo
     d = _h7_check(os.path.join(base, "pos-sintaxis-en-modulo"))
-    check("h7/json-archivo", d.get("file", "").endswith("/m.kilo") and d.get("line") == 1 and "col" in d, str(d))
+    check("h7/json-archivo", d.get("file", "").endswith("/m.tnax") and d.get("line") == 1 and "col" in d, str(d))
     # 15. un programa sin imports no cambia (mismo C que antes salvo la versión) y `pub` suelto en un solo archivo es inocuo
-    r = run(["run", os.path.join(ROOT, "ejemplos", "hola.kilo")])
-    check("h7/una-sola-fuente", r.stdout.decode() == "Hola, soy Kilo\n")
+    r = run(["run", os.path.join(ROOT, "ejemplos", "hola.tnax")])
+    check("h7/una-sola-fuente", r.stdout.decode() == "Hola, soy Tenaxo\n")
     # 16. ejemplo real
-    r = run(["run", os.path.join(ROOT, "ejemplos", "finanzas", "main.kilo")])
-    r0 = run(["run", os.path.join(ROOT, "ejemplos", "funding.kilo")])
+    r = run(["run", os.path.join(ROOT, "ejemplos", "finanzas", "main.tnax")])
+    r0 = run(["run", os.path.join(ROOT, "ejemplos", "funding.tnax")])
     check("h7/ejemplo-finanzas", r.returncode == 0 and r.stdout.decode() == r0.stdout.decode() + "APR de 0.0002: 0.219\n",
           f"{r.stdout!r} {r.stderr[:200]!r}")
-    r = run(["run", os.path.join(ROOT, "ejemplos", "finanzas", "main.kilo"), "--sanitize"], timeout=300)
+    r = run(["run", os.path.join(ROOT, "ejemplos", "finanzas", "main.tnax"), "--sanitize"], timeout=300)
     check("h7/ejemplo-finanzas-sanitize", r.returncode == 0 and r.stdout.decode().endswith("APR de 0.0002: 0.219\n"), f"{r.stdout!r} {r.stderr[:200]!r}")
     # 17. el main puede ser un archivo con ruta relativa y desde otra carpeta de trabajo
-    r = subprocess.run(KILO + ["run", "finanzas/main.kilo"], capture_output=True, cwd=os.path.join(ROOT, "ejemplos"))
+    r = subprocess.run(TENAXO + ["run", "finanzas/main.tnax"], capture_output=True, cwd=os.path.join(ROOT, "ejemplos"))
     check("h7/cwd-relativo", r.returncode == 0 and b"APR de 0.0002" in r.stdout, f"{r.stderr[:200]!r}")
-    r = subprocess.run(KILO + ["run", "main.kilo"], capture_output=True, cwd=os.path.join(ROOT, "ejemplos", "finanzas"))
+    r = subprocess.run(TENAXO + ["run", "main.tnax"], capture_output=True, cwd=os.path.join(ROOT, "ejemplos", "finanzas"))
     check("h7/cwd-misma-carpeta", r.returncode == 0 and b"APR de 0.0002" in r.stdout, f"{r.stderr[:200]!r}")
     print(f"h7_modules: {ok - n_ok0} comprobaciones OK")
 
@@ -3163,7 +3163,7 @@ def _h7_graph_case(rnd, idx, base):
     (dir, esperado) con esperado = ('out', texto) o ('cycle', None)."""
     n = rnd.randint(2, 11)
     dirs = [""] + [f"d{k}/" for k in range(3)] + ["d0/e/"]
-    keys = [f"{rnd.choice(dirs)}m{i}.kilo" for i in range(n)]
+    keys = [f"{rnd.choice(dirs)}m{i}.tnax" for i in range(n)]
     deps = {i: sorted(rnd.sample(range(i + 1, n), rnd.randint(0, min(3, n - i - 1)))) for i in range(n)}
     cyc = rnd.random() < 0.4
     if cyc and n >= 3:
@@ -3199,7 +3199,7 @@ def _h7_graph_case(rnd, idx, base):
     mimps = "".join(f'import "{keys[j]}"\n' for j in top)
     mcalls = "\n".join(f"  print({'m' + str(j)}.f({k + 2}))" for k, j in enumerate(top))
     mains = mimps + "fn main() {\n" + mcalls + "\n}\n"
-    _h7_tree(os.path.join(base, str(idx)), {"main.kilo": mains})
+    _h7_tree(os.path.join(base, str(idx)), {"main.tnax": mains})
     if found[0]:
         return os.path.join(base, str(idx)), ("cycle", None)
     memo = {}
@@ -3218,7 +3218,7 @@ def h7_fuzz(n_check=160, n_run=36, n_san=6, seed=707):
     n_ok0, cycles, outs, ran = ok, 0, 0, 0
     for idx in range(n_check):
         d, (kind, out) = _h7_graph_case(rnd, idx, base)
-        r = run(["check", os.path.join(d, "main.kilo"), "--json"], timeout=120)
+        r = run(["check", os.path.join(d, "main.tnax"), "--json"], timeout=120)
         try:
             j = json.loads(r.stdout)
         except Exception:
@@ -3232,23 +3232,23 @@ def h7_fuzz(n_check=160, n_run=36, n_san=6, seed=707):
         if idx % max(1, n_check // n_run) == 0 and j.get("ok"):
             ran += 1
             for san in ([["--sanitize"]] if ran % max(1, n_run // n_san) == 0 else []) + [[]]:
-                r = run(["run", os.path.join(d, "main.kilo"), *san], timeout=300)
+                r = run(["run", os.path.join(d, "main.tnax"), *san], timeout=300)
                 check(f"h7fz/{idx}-run{san}", r.returncode == 0 and r.stdout.decode() == out and b"K90" not in r.stderr,
                       f"{r.returncode} {r.stdout[:100]!r} {r.stderr[:200]!r} esperado {out[:100]!r}")
     print(f"h7_fuzz: {n_check} grafos ({outs} DAG, {cycles} con ciclo alcanzable), {ran} ejecutados, {ok - n_ok0} comprobaciones OK")
 
 
 def h7_path_fuzz(n=400, seed=808):
-    """Rutas de import hostiles: nunca se lee nada fuera del proyecto. Un archivo `secreto.kilo` fuera de la raíz (y enlaces
+    """Rutas de import hostiles: nunca se lee nada fuera del proyecto. Un archivo `secreto.tnax` fuera de la raíz (y enlaces
     simbólicos hacia él y hacia una carpeta externa) no debe importarse con ninguna ruta."""
     rnd = random.Random(seed)
     base = os.path.join(_TMP_ROOT, "h7pf")
-    outside = _h7_tree(os.path.join(base, "fuera"), {"secreto.kilo": "pub fn s() -> Int { return 99 }\n"})
+    outside = _h7_tree(os.path.join(base, "fuera"), {"secreto.tnax": "pub fn s() -> Int { return 99 }\n"})
     root = _h7_tree(os.path.join(base, "proy"), {
-        "main.kilo": "fn main() {}\n", "lib/ok.kilo": "pub fn s() -> Int { return 1 }\n",
-        "ln.kilo": ("symlink", os.path.join(outside, "secreto.kilo")), "ld": ("symlink", outside),
-        "lib/ln2.kilo": ("symlink", "../../fuera/secreto.kilo"), "inner": ("symlink", "lib")})
-    frag = ["..", ".", "", "lib", "fuera", "proy", "ld", "ln.kilo", "secreto.kilo", "ok.kilo", "ln2.kilo", "inner", "%2e%2e", "\\\\", "~",
+        "main.tnax": "fn main() {}\n", "lib/ok.tnax": "pub fn s() -> Int { return 1 }\n",
+        "ln.tnax": ("symlink", os.path.join(outside, "secreto.tnax")), "ld": ("symlink", outside),
+        "lib/ln2.tnax": ("symlink", "../../fuera/secreto.tnax"), "inner": ("symlink", "lib")})
+    frag = ["..", ".", "", "lib", "fuera", "proy", "ld", "ln.tnax", "secreto.tnax", "ok.tnax", "ln2.tnax", "inner", "%2e%2e", "\\\\", "~",
             "/", "\\0", "ñ", " ", "...", "-x", "a" * 80]
     n_ok0, good, bad_path = ok, 0, 0
     for k in range(n):
@@ -3256,20 +3256,20 @@ def h7_path_fuzz(n=400, seed=808):
         sep = rnd.choice(["/", "/", "/", "\\\\"])
         path = sep.join(parts)
         if rnd.random() < 0.3:
-            path = rnd.choice(["../fuera/", "../", "/root/", "/etc/", outside + "/", "lib/../../fuera/", "ld/", "inner/"]) + rnd.choice(["secreto.kilo", "ok.kilo", "ln2.kilo", "passwd"])
-        if rnd.random() < 0.8 and not path.endswith(".kilo"):
-            path += ".kilo"
+            path = rnd.choice(["../fuera/", "../", "/root/", "/etc/", outside + "/", "lib/../../fuera/", "ld/", "inner/"]) + rnd.choice(["secreto.tnax", "ok.tnax", "ln2.tnax", "passwd"])
+        if rnd.random() < 0.8 and not path.endswith(".tnax"):
+            path += ".tnax"
         if rnd.random() < 0.06:
-            path = "lib/ok.kilo"
+            path = "lib/ok.tnax"
         src = f'import "{path}" as q\nfn main() {{}}\n'
-        with open(os.path.join(root, "main.kilo"), "w") as fh:
+        with open(os.path.join(root, "main.tnax"), "w") as fh:
             fh.write(src)
-        r = run(["check", os.path.join(root, "main.kilo"), "--json"], timeout=60)
+        r = run(["check", os.path.join(root, "main.tnax"), "--json"], timeout=60)
         try:
             j = json.loads(r.stdout)
         except Exception:
             j = {"raw": r.stdout[:200]}
-        legit = path == "lib/ok.kilo"
+        legit = path == "lib/ok.tnax"
         if j.get("ok"):
             good += 1
             check(f"h7pf/{k}", legit, f"importó {path!r}: {j}")
@@ -3304,27 +3304,27 @@ done
 exec {real} "$@"
 """)
     os.chmod(os.path.join(fake, "gcc"), 0o755)
-    hola = os.path.join(ROOT, "ejemplos", "hola.kilo")
+    hola = os.path.join(ROOT, "ejemplos", "hola.tnax")
     env = dict(os.environ, PATH=fake + ":" + os.environ["PATH"], LANG="es_ES.UTF-8", LC_ALL="es_ES.UTF-8", LANGUAGE="es", LC_MESSAGES="es_ES.UTF-8")
-    r = subprocess.run(KILO + ["run", hola], capture_output=True, env=env, timeout=300)
+    r = subprocess.run(TENAXO + ["run", hola], capture_output=True, env=env, timeout=300)
     calls = open(log).read().splitlines()
-    check("h7m/m-a-gcc-traducido", r.returncode == 0 and r.stdout == b"Hola, soy Kilo\n" and len(calls) == 3
+    check("h7m/m-a-gcc-traducido", r.returncode == 0 and r.stdout == b"Hola, soy Tenaxo\n" and len(calls) == 3
           and all(c.startswith("LC_ALL=C LANG=C LANGUAGE=") and c.endswith("LANGUAGE=") for c in calls),
           f"{r.returncode} {r.stdout!r} {r.stderr[:300]!r} {calls}")
     # sin la corrección (control): el mismo gcc con LC_ALL distinto de C daría K901: lo comprobamos llamando al envoltorio directamente
     r2 = subprocess.run([os.path.join(fake, "gcc"), "-Wno-error=dangling-pointer"], capture_output=True, env=env)
     check("h7m/m-a-control", r2.returncode == 1 and "«-Wno-error=dangling-pointer»".encode() in r2.stderr, str(r2.stderr))
     # m-b: modo normal sin ventanas; --sanitize con ventanas
-    p = os.path.join(base, "w.kilo")
+    p = os.path.join(base, "w.tnax")
     with open(p, "w") as fh:
         fh.write('fn main() {\n  let t = repeat("ab", 5000) + "XYZ" + repeat("ab", 10)\n  print(find(t, "XYZ"), len(split(t, "XYZ")), len(replace(t, "ab", "c")))\n}\n')
     cn = run(["c", p]).stdout.decode()
-    check("h7m/m-b-c-normal", "#if defined(__SANITIZE_ADDRESS__) || defined(KILO_CHECK_LEAKS)" in cn and "una sola llamada a memmem" in cn, "")
+    check("h7m/m-b-c-normal", "#if defined(__SANITIZE_ADDRESS__) || defined(TENAXO_CHECK_LEAKS)" in cn and "una sola llamada a memmem" in cn, "")
     for san in ([], ["--sanitize"]):
         r = run(["run", p, *san], timeout=300)
         check(f"h7m/m-b-run{san}", r.stdout == b"Some(10000) 2 5013\n", f"{r.stdout!r} {r.stderr[:200]!r}")
     # o-4: sin reloj, o con reloj, nunca «tiempo: -N ms»
-    ca = os.path.join(ROOT, "ejemplos", "cli_args.kilo")
+    ca = os.path.join(ROOT, "ejemplos", "cli_args.tnax")
     check("h7m/o-4-fuente", "t1 >= t0" in open(ca).read(), "")
 
 
@@ -3340,7 +3340,7 @@ def h7_fix1():
     def proj(name, files):
         return _h7_tree(os.path.join(base, name), files)
 
-    def err(name, files, code, text=None, main="main.kilo"):
+    def err(name, files, code, text=None, main="main.tnax"):
         b = proj(name, files)
         d = _h7_check(b, main)
         good = d.get("code") == code and d["rc"] == 1 and "K90" not in str(d)
@@ -3349,93 +3349,93 @@ def h7_fix1():
         check(f"h7f1/{name}", good, f"esperado {code} {text!r}, obtenido {d}")
         return d
 
-    def out(name, files, expect, main="main.kilo"):
+    def out(name, files, expect, main="main.tnax"):
         b = proj(name, files)
         r = run(["run", os.path.join(b, main)], timeout=120)
         check(f"h7f1/{name}", r.returncode == 0 and r.stdout.decode() == expect, f"{r.returncode} {r.stdout!r} {r.stderr[:300]!r}")
 
     # ---- B1: las declaraciones salen del parser, no de un escáner de líneas
-    err("s1-privado-misma-linea", {"lib.kilo": "pub fn f() -> Int { return 1 } fn secret() -> Int { return 42 }\n",
-        "main.kilo": 'import "lib.kilo"\nfn main() {\n    print(lib.f())\n    print(secret())\n}\n'}, "K043")
-    err("s1-privado-calificado", {"lib.kilo": "pub fn f() -> Int { return 1 } fn secret() -> Int { return 42 }\n",
-        "main.kilo": 'import "lib.kilo"\nfn main() {\n    print(lib.secret())\n}\n'}, "K078")
-    err("s1c3-modulo-ve-principal", {"m.kilo": "pub fn g() -> Int { return helper() }\n",
-        "main.kilo": 'import "m.kilo"\nfn main() { print(m.g()) } fn helper() -> Int { return 7 }\n'}, "K043")
-    out("s1c2-privadas-iguales", {"m1.kilo": "pub fn a() -> Int { return dup() } fn dup() -> Int { return 1 }\n",
-        "m2.kilo": "pub fn b() -> Int { return dup() } fn dup() -> Int { return 3 }\n",
-        "main.kilo": 'import "m1.kilo"\nimport "m2.kilo"\nfn main() { print(m1.a() + m2.b()) }\n'}, "4\n")
-    err("s1c4-main-en-modulo", {"m.kilo": "pub fn a() -> Int { return 1 } fn main() { }\n",
-        "main.kilo": 'import "m.kilo"\nfn main() { print(m.a()) }\n'}, "K085")
-    err("s1c5-struct-misma-linea", {"m.kilo": "pub fn a() -> Int { return 1 } struct Hidden { v: Int } enum Col { Red, Green }\n",
-        "main.kilo": 'import "m.kilo"\nfn g(h: Hidden) -> Int { return 1 }\nfn main() {\n    print(m.a())\n}\n'}, "K004")
-    err("s1c5-variante-misma-linea", {"m.kilo": "pub fn a() -> Int { return 1 } enum Col { Red, Green }\n",
-        "main.kilo": 'import "m.kilo"\nfn main() { print(Red) }\n'}, "K020")
-    err("s2-enum-sin-comas", {"m.kilo": "pub enum E { A B }\n",
-        "main.kilo": 'import "m.kilo"\nfn main() { print(B) }\n'}, "K020")
-    out("s2-enum-sin-comas-ok", {"m.kilo": "pub enum E { A B(Int) }\npub fn mk() -> E { return B(3) }\n",
-        "main.kilo": 'import "m.kilo"\nfn main() { print(m.mk(), m.A) }\n'}, "B(3) A\n")
-    err("s3-import-tras-llave-ruta", {"m.kilo": "pub fn f() -> Int { return 1 }\n",
-        "main.kilo": 'fn main() { print(1) } import "../../etc/passwd"\n'}, "K026")
-    out("s3-import-tras-llave-ok", {"m.kilo": "pub fn f() -> Int { return 5 }\n",
-        "main.kilo": 'fn main() { print(m.f()) } import "m.kilo"\n'}, "5\n")
-    err("s3-import-tras-llave-modulo", {"m.kilo": 'pub fn f() -> Int { return 1 } import "../x.kilo"\n',
-        "main.kilo": 'import "m.kilo"\nfn main() { print(m.f()) }\n'}, "K026")
-    err("s3-import-en-medio-ciclo", {"a.kilo": 'pub fn f() -> Int { return 1 } import "a.kilo"\n',
-        "main.kilo": 'import "a.kilo"\nfn main() { print(a.f()) }\n'}, "K028")
-    err("s3-import-y-decl-misma-linea", {"m.kilo": "pub fn f() -> Int { return 1 }\n",
-        "main.kilo": 'import "m.kilo" fn main() { }\n'}, "K006")
-    err("s3-use-io-tras-llave", {"m.kilo": "pub fn f() -> Int { return 1 }\n",
-        "main.kilo": 'import "m.kilo"\nfn main(ctx: Ctx) { print(m.f()) } use io\n'}, "K084") if False else None
-    out("use-io-misma-linea-que-llave", {"main.kilo": 'fn main(ctx: Ctx) { } use io\n'}, "")
+    err("s1-privado-misma-linea", {"lib.tnax": "pub fn f() -> Int { return 1 } fn secret() -> Int { return 42 }\n",
+        "main.tnax": 'import "lib.tnax"\nfn main() {\n    print(lib.f())\n    print(secret())\n}\n'}, "K043")
+    err("s1-privado-calificado", {"lib.tnax": "pub fn f() -> Int { return 1 } fn secret() -> Int { return 42 }\n",
+        "main.tnax": 'import "lib.tnax"\nfn main() {\n    print(lib.secret())\n}\n'}, "K078")
+    err("s1c3-modulo-ve-principal", {"m.tnax": "pub fn g() -> Int { return helper() }\n",
+        "main.tnax": 'import "m.tnax"\nfn main() { print(m.g()) } fn helper() -> Int { return 7 }\n'}, "K043")
+    out("s1c2-privadas-iguales", {"m1.tnax": "pub fn a() -> Int { return dup() } fn dup() -> Int { return 1 }\n",
+        "m2.tnax": "pub fn b() -> Int { return dup() } fn dup() -> Int { return 3 }\n",
+        "main.tnax": 'import "m1.tnax"\nimport "m2.tnax"\nfn main() { print(m1.a() + m2.b()) }\n'}, "4\n")
+    err("s1c4-main-en-modulo", {"m.tnax": "pub fn a() -> Int { return 1 } fn main() { }\n",
+        "main.tnax": 'import "m.tnax"\nfn main() { print(m.a()) }\n'}, "K085")
+    err("s1c5-struct-misma-linea", {"m.tnax": "pub fn a() -> Int { return 1 } struct Hidden { v: Int } enum Col { Red, Green }\n",
+        "main.tnax": 'import "m.tnax"\nfn g(h: Hidden) -> Int { return 1 }\nfn main() {\n    print(m.a())\n}\n'}, "K004")
+    err("s1c5-variante-misma-linea", {"m.tnax": "pub fn a() -> Int { return 1 } enum Col { Red, Green }\n",
+        "main.tnax": 'import "m.tnax"\nfn main() { print(Red) }\n'}, "K020")
+    err("s2-enum-sin-comas", {"m.tnax": "pub enum E { A B }\n",
+        "main.tnax": 'import "m.tnax"\nfn main() { print(B) }\n'}, "K020")
+    out("s2-enum-sin-comas-ok", {"m.tnax": "pub enum E { A B(Int) }\npub fn mk() -> E { return B(3) }\n",
+        "main.tnax": 'import "m.tnax"\nfn main() { print(m.mk(), m.A) }\n'}, "B(3) A\n")
+    err("s3-import-tras-llave-ruta", {"m.tnax": "pub fn f() -> Int { return 1 }\n",
+        "main.tnax": 'fn main() { print(1) } import "../../etc/passwd"\n'}, "K026")
+    out("s3-import-tras-llave-ok", {"m.tnax": "pub fn f() -> Int { return 5 }\n",
+        "main.tnax": 'fn main() { print(m.f()) } import "m.tnax"\n'}, "5\n")
+    err("s3-import-tras-llave-modulo", {"m.tnax": 'pub fn f() -> Int { return 1 } import "../x.tnax"\n',
+        "main.tnax": 'import "m.tnax"\nfn main() { print(m.f()) }\n'}, "K026")
+    err("s3-import-en-medio-ciclo", {"a.tnax": 'pub fn f() -> Int { return 1 } import "a.tnax"\n',
+        "main.tnax": 'import "a.tnax"\nfn main() { print(a.f()) }\n'}, "K028")
+    err("s3-import-y-decl-misma-linea", {"m.tnax": "pub fn f() -> Int { return 1 }\n",
+        "main.tnax": 'import "m.tnax" fn main() { }\n'}, "K006")
+    err("s3-use-io-tras-llave", {"m.tnax": "pub fn f() -> Int { return 1 }\n",
+        "main.tnax": 'import "m.tnax"\nfn main(ctx: Ctx) { print(m.f()) } use io\n'}, "K084") if False else None
+    out("use-io-misma-linea-que-llave", {"main.tnax": 'fn main(ctx: Ctx) { } use io\n'}, "")
     # variante igual que un campo/variable en otro módulo + enum anidado en la misma línea
-    out("dos-decl-por-linea-ok", {"m.kilo": "pub struct P { v: Int } pub fn mk(n: Int) -> P { return P { v: n } } pub fn getv(p: P) -> Int { return p.v }\n",
-        "main.kilo": 'import "m.kilo"\nstruct P { w: Int } fn main() { let a = P { w: 1 }\n let b = m.mk(2)\n print(a.w + m.getv(b)) }\n'}, "3\n")
+    out("dos-decl-por-linea-ok", {"m.tnax": "pub struct P { v: Int } pub fn mk(n: Int) -> P { return P { v: n } } pub fn getv(p: P) -> Int { return p.v }\n",
+        "main.tnax": 'import "m.tnax"\nstruct P { w: Int } fn main() { let a = P { w: 1 }\n let b = m.mk(2)\n print(a.w + m.getv(b)) }\n'}, "3\n")
 
     # ---- B2: nada de texto del usuario sin escapar en el C
-    ok_src = 'import "m.kilo"\nfn main() {\n    print(m.g())\n    print(10 / (m.g() - 5))\n}\n'
-    hostile = ['a"b.kilo', 'back\\slash.kilo', 'trig??=.kilo', 'nl\nine.kilo', "q'uote.kilo", "pct%s%n.kilo", "ñandú.kilo", "*_x_*.kilo",
-               "__x.kilo", "e\\\n.kilo", "??_.kilo", "t\tab.kilo", "dol$(id).kilo", "bt`id`.kilo", "br{}.kilo", " sp .kilo"]
+    ok_src = 'import "m.tnax"\nfn main() {\n    print(m.g())\n    print(10 / (m.g() - 5))\n}\n'
+    hostile = ['a"b.tnax', 'back\\slash.tnax', 'trig??=.tnax', 'nl\nine.tnax', "q'uote.tnax", "pct%s%n.tnax", "ñandú.tnax", "*_x_*.tnax",
+               "__x.tnax", "e\\\n.tnax", "??_.tnax", "t\tab.tnax", "dol$(id).tnax", "bt`id`.tnax", "br{}.tnax", " sp .tnax"]
     for i, nm in enumerate(hostile):
-        b = proj(f"inj{i}", {"m.kilo": "pub fn g() -> Int { return 5 }\n", nm: ok_src})
+        b = proj(f"inj{i}", {"m.tnax": "pub fn g() -> Int { return 5 }\n", nm: ok_src})
         r = run(["run", os.path.join(b, nm)], timeout=120)
         check(f"h7f1/inj-{i}", r.returncode == 70 and r.stdout.decode() == "5\n" and b"K90" not in r.stderr
-              and r.stderr.decode() == "kilo: error en línea 4: división por cero\n", f"{nm!r} {r.returncode} {r.stdout!r} {r.stderr[:200]!r}")
+              and r.stderr.decode() == "tenaxo: error en línea 4: división por cero\n", f"{nm!r} {r.returncode} {r.stdout!r} {r.stderr[:200]!r}")
         c = run(["c", os.path.join(b, nm)])
         check(f"h7f1/inj-c-{i}", c.returncode == 0 and nm.encode() not in c.stdout and b"K_MODFILES" in c.stdout, f"{nm!r}")
     # no UTF-8 y NUL imposible en nombres de archivo; sí bytes sueltos
     bd = os.path.join(base, "injb")
     os.makedirs(bd, exist_ok=True)
-    with open(os.path.join(bd, "m.kilo"), "w") as fh:
+    with open(os.path.join(bd, "m.tnax"), "w") as fh:
         fh.write("pub fn g() -> Int { return 5 }\n")
-    with open(os.path.join(os.fsencode(bd), b"bad\xff\xfe\x80.kilo"), "w") as fh:
+    with open(os.path.join(os.fsencode(bd), b"bad\xff\xfe\x80.tnax"), "w") as fh:
         fh.write(ok_src)
-    r = run(["run", os.path.join(os.fsencode(bd).decode("utf-8", "surrogateescape"), "bad\udcff\udcfe\udc80.kilo")], timeout=120)
+    r = run(["run", os.path.join(os.fsencode(bd).decode("utf-8", "surrogateescape"), "bad\udcff\udcfe\udc80.tnax")], timeout=120)
     check("h7f1/inj-no-utf8", r.returncode == 70 and r.stdout == b"5\n" and b"K90" not in r.stderr, f"{r.returncode} {r.stdout!r} {r.stderr[:200]!r}")
     # error de compilación con el nombre hostil: el mensaje lo cita (stderr/JSON), el C no existe
-    b = proj("inj-err", {"m.kilo": "pub fn g() -> Int { return 5 }\n", 'x"\\y.kilo': 'import "m.kilo"\nfn main() { print(m.zz()) }\n'})
-    d = _h7_check(b, 'x"\\y.kilo')
-    check("h7f1/inj-err", d.get("code") == "K077" and d["file"].endswith('x"\\y.kilo'), str(d))
+    b = proj("inj-err", {"m.tnax": "pub fn g() -> Int { return 5 }\n", 'x"\\y.tnax': 'import "m.tnax"\nfn main() { print(m.zz()) }\n'})
+    d = _h7_check(b, 'x"\\y.tnax')
+    check("h7f1/inj-err", d.get("code") == "K077" and d["file"].endswith('x"\\y.tnax'), str(d))
     # el escapador único: un texto del programa con todo lo hostil sale igual
-    out("texto-hostil", {"main.kilo": 'fn main() {\n    print("a\\"b\\\\c ??= ??/ %s %n */ /* \\n x")\n}\n'}, 'a"b\\c ??= ??/ %s %n */ /* \n x\n')
+    out("texto-hostil", {"main.tnax": 'fn main() {\n    print("a\\"b\\\\c ??= ??/ %s %n */ /* \\n x")\n}\n'}, 'a"b\\c ??= ??/ %s %n */ /* \n x\n')
 
     # ---- M1: enlace duro, dispositivos, citas
     outside = proj("hl-fuera", {"shadow": "SECRETTOKEN_abc123 root:$6$SALT api_key = \"sk-zzz\"\n"})
-    pj = proj("hl", {"main.kilo": 'import "x.kilo"\nfn main() { print(1) }\n'})
-    os.link(os.path.join(outside, "shadow"), os.path.join(pj, "x.kilo"))
+    pj = proj("hl", {"main.tnax": 'import "x.tnax"\nfn main() { print(1) }\n'})
+    os.link(os.path.join(outside, "shadow"), os.path.join(pj, "x.tnax"))
     d = _h7_check(pj)
     check("h7f1/enlace-duro", d.get("code") == "K027" and "SECRET" not in str(d) and "sk-zzz" not in str(d) and "enlace duro" in d.get("message", ""), str(d))
     for opt in ([], ["--json"]):
-        r = run(["run", os.path.join(pj, "main.kilo"), *opt])
+        r = run(["run", os.path.join(pj, "main.tnax"), *opt])
         check(f"h7f1/enlace-duro-run{opt}", r.returncode == 1 and b"SECRET" not in r.stderr + r.stdout and b"K027" in r.stderr + r.stdout, f"{r.stderr[:200]!r}")
     # un módulo con enlace duro DENTRO del proyecto tampoco (dos nombres)
-    pj2 = proj("hl-int", {"main.kilo": 'import "x.kilo"\nfn main() { print(x.f()) }\n', "x.kilo": "pub fn f() -> Int { return 1 }\n"})
-    os.link(os.path.join(pj2, "x.kilo"), os.path.join(pj2, "y.kilo"))
+    pj2 = proj("hl-int", {"main.tnax": 'import "x.tnax"\nfn main() { print(x.f()) }\n', "x.tnax": "pub fn f() -> Int { return 1 }\n"})
+    os.link(os.path.join(pj2, "x.tnax"), os.path.join(pj2, "y.tnax"))
     d = _h7_check(pj2)
     check("h7f1/enlace-duro-interno", d.get("code") == "K027", str(d))
     # dispositivos: se rechazan sin abrirlos
-    pj3 = proj("dev", {"main.kilo": 'import "n.kilo"\nfn main() { print(1) }\n'})
+    pj3 = proj("dev", {"main.tnax": 'import "n.tnax"\nfn main() { print(1) }\n'})
     made = False
-    for devnode, mode in (("n.kilo", (1, 3)),):
+    for devnode, mode in (("n.tnax", (1, 3)),):
         try:
             os.mknod(os.path.join(pj3, devnode), 0o666 | __import__("stat").S_IFCHR, os.makedev(*mode))
             made = True
@@ -3444,54 +3444,54 @@ def h7_fix1():
     if made:
         d = _h7_check(pj3)
         check("h7f1/dispositivo", d.get("code") == "K027" and "regular" in d.get("message", ""), str(d))
-    pj4 = proj("fifo", {"main.kilo": 'import "n.kilo"\nfn main() { print(1) }\n', "n.kilo": ("fifo",)})
+    pj4 = proj("fifo", {"main.tnax": 'import "n.tnax"\nfn main() { print(1) }\n', "n.tnax": ("fifo",)})
     d = _h7_check(pj4)
     check("h7f1/fifo", d.get("code") == "K027" and "regular" in d.get("message", ""), str(d))
     # citas: un token largo de un módulo no se copia entero en el mensaje
     big = "A" * 300
-    d = err("cita-larga", {"m.kilo": f"pub fn f() -> Int {{ return 1 }}\n{big}\n", "main.kilo": 'import "m.kilo"\nfn main() { print(m.f()) }\n'}, "K002")
+    d = err("cita-larga", {"m.tnax": f"pub fn f() -> Int {{ return 1 }}\n{big}\n", "main.tnax": 'import "m.tnax"\nfn main() { print(m.f()) }\n'}, "K002")
     check("h7f1/cita-recortada", big not in d.get("message", "") and "AAAA" in d.get("message", "") and len(d.get("message", "")) < 200, d.get("message", "")[:200])
-    d = _h7_check(proj("cita-main", {"main.kilo": f"fn main() {{ }}\n{big}\n"}))
+    d = _h7_check(proj("cita-main", {"main.tnax": f"fn main() {{ }}\n{big}\n"}))
     check("h7f1/cita-principal-intacta", big in d.get("message", ""), d.get("message", "")[:80])
 
     # ---- m1: la cota de la cadena es el camino más largo
     files = {}
     for i in range(1, 30):
-        files[f"d{i}.kilo"] = (f'import "d{i + 1}.kilo"\n' if i < 29 else "") + f"pub fn f() -> Int {{ return {'d' + str(i + 1) + '.f()' if i < 29 else '1'} }}\n"
-    files["D.kilo"] = 'import "d1.kilo"\npub fn f() -> Int { return d1.f() }\n'
+        files[f"d{i}.tnax"] = (f'import "d{i + 1}.tnax"\n' if i < 29 else "") + f"pub fn f() -> Int {{ return {'d' + str(i + 1) + '.f()' if i < 29 else '1'} }}\n"
+    files["D.tnax"] = 'import "d1.tnax"\npub fn f() -> Int { return d1.f() }\n'
     for i in range(1, 30):
-        files[f"e{i}.kilo"] = (f'import "e{i + 1}.kilo"\n' if i < 29 else 'import "D.kilo"\n') + f"pub fn f() -> Int {{ return {'e' + str(i + 1) + '.f()' if i < 29 else 'D.f()'} }}\n"
-    files["main.kilo"] = 'import "D.kilo"\nimport "e1.kilo"\nfn main() { print(D.f(), e1.f()) }\n'
+        files[f"e{i}.tnax"] = (f'import "e{i + 1}.tnax"\n' if i < 29 else 'import "D.tnax"\n') + f"pub fn f() -> Int {{ return {'e' + str(i + 1) + '.f()' if i < 29 else 'D.f()'} }}\n"
+    files["main.tnax"] = 'import "D.tnax"\nimport "e1.tnax"\nfn main() { print(D.f(), e1.f()) }\n'
     d = err("m1-diamante-60", files, "K029", "demasiado larga")
-    check("h7f1/m1-cadena-completa", "e29.kilo" in d.get("message", "") and "d29.kilo" in d.get("message", ""), d.get("message", "")[-200:])
+    check("h7f1/m1-cadena-completa", "e29.tnax" in d.get("message", "") and "d29.tnax" in d.get("message", ""), d.get("message", "")[-200:])
     files2 = dict(files)
-    del files2["e29.kilo"]
-    files2["e28.kilo"] = 'import "D.kilo"\npub fn f() -> Int { return D.f() }\n'     # camino main,e1..e28,D,d1..d29 = 59 > 32 igualmente
+    del files2["e29.tnax"]
+    files2["e28.tnax"] = 'import "D.tnax"\npub fn f() -> Int { return D.f() }\n'     # camino main,e1..e28,D,d1..d29 = 59 > 32 igualmente
     err("m1-diamante-59", files2, "K029")
     # justo en el límite por el camino largo: main + e1..e? + D(+d1..)? -> 32 módulos sí
-    files3 = {"main.kilo": 'import "D.kilo"\nimport "e1.kilo"\nfn main() { print(D.f(), e1.f()) }\n'}
+    files3 = {"main.tnax": 'import "D.tnax"\nimport "e1.tnax"\nfn main() { print(D.f(), e1.f()) }\n'}
     # D -> d1..d15 (16 módulos con D); e1..e14 -> D: cadena main,e1..e14,D,d1..d15 = 31 módulos
     for i in range(1, 16):
-        files3[f"d{i}.kilo"] = (f'import "d{i + 1}.kilo"\n' if i < 15 else "") + f"pub fn f() -> Int {{ return {'d' + str(i + 1) + '.f()' if i < 15 else '1'} }}\n"
-    files3["D.kilo"] = 'import "d1.kilo"\npub fn f() -> Int { return d1.f() }\n'
+        files3[f"d{i}.tnax"] = (f'import "d{i + 1}.tnax"\n' if i < 15 else "") + f"pub fn f() -> Int {{ return {'d' + str(i + 1) + '.f()' if i < 15 else '1'} }}\n"
+    files3["D.tnax"] = 'import "d1.tnax"\npub fn f() -> Int { return d1.f() }\n'
     for i in range(1, 15):
-        files3[f"e{i}.kilo"] = (f'import "e{i + 1}.kilo"\n' if i < 14 else 'import "D.kilo"\n') + f"pub fn f() -> Int {{ return {'e' + str(i + 1) + '.f()' if i < 14 else 'D.f()'} }}\n"
+        files3[f"e{i}.tnax"] = (f'import "e{i + 1}.tnax"\n' if i < 14 else 'import "D.tnax"\n') + f"pub fn f() -> Int {{ return {'e' + str(i + 1) + '.f()' if i < 14 else 'D.f()'} }}\n"
     out("m1-diamante-31-ok", files3, "1 1\n")
-    files3["e14.kilo"] = 'import "e15.kilo"\npub fn f() -> Int { return e15.f() }\n'
-    files3["e15.kilo"] = 'import "e16.kilo"\npub fn f() -> Int { return e16.f() }\n'
-    files3["e16.kilo"] = 'import "D.kilo"\npub fn f() -> Int { return D.f() }\n'
+    files3["e14.tnax"] = 'import "e15.tnax"\npub fn f() -> Int { return e15.f() }\n'
+    files3["e15.tnax"] = 'import "e16.tnax"\npub fn f() -> Int { return e16.f() }\n'
+    files3["e16.tnax"] = 'import "D.tnax"\npub fn f() -> Int { return D.f() }\n'
     err("m1-diamante-34", files3, "K029", "demasiado larga")
 
     # ---- observaciones
-    err("o5-k065-modulo", {"m.kilo": "pub enum E {\n    A\n    B\n}\npub fn f() -> Int { return 1 }\npub fn mk() -> E { return A }\n",
-        "main.kilo": 'import "m.kilo"\nfn main() {\n    match m.mk() {\n        m.f => { }\n    }\n}\n'}, "K065", "del módulo m.kilo) es una función")
+    err("o5-k065-modulo", {"m.tnax": "pub enum E {\n    A\n    B\n}\npub fn f() -> Int { return 1 }\npub fn mk() -> E { return A }\n",
+        "main.tnax": 'import "m.tnax"\nfn main() {\n    match m.mk() {\n        m.f => { }\n    }\n}\n'}, "K065", "del módulo m.tnax) es una función")
     r = run(["--help"])
     hp = (r.stdout + r.stderr).decode()
     check("h7f1/ayuda-h1-h8", "H1-H8" in hp and "H1-H6" not in hp and "H1-H7)" not in hp, hp[:200])
     sp = open(os.path.join(ROOT, "SPEC.md")).read()
     check("h7f1/spec-estado", "H1–H7" in sp and "H7–H8" not in sp, sp[:600])
-    fin = open(os.path.join(ROOT, "ejemplos", "finanzas", "main.kilo")).read()
-    check("h7f1/finanzas-comentario", "Misma salida que ejemplos/funding.kilo" not in fin, "")
+    fin = open(os.path.join(ROOT, "ejemplos", "finanzas", "main.tnax")).read()
+    check("h7f1/finanzas-comentario", "Misma salida que ejemplos/funding.tnax" not in fin, "")
     print(f"h7_fix1: {ok - n_ok0} comprobaciones OK")
 
 
@@ -3507,7 +3507,7 @@ def _h7_gen_module(rnd, i, n, deps, pubs, style):
     chunks.append(f"fn helper(x: Int) -> Int {{ return x + {c} }}")
     calls = "".join(f" + a{j}.f(x)" for j in deps)
     chunks.append(f"pub fn f(x: Int) -> Int {{\n    let p = Punto {{ v: helper(x){calls} }}\n    match Azul(p.v) {{\n        Rojo => {{ return 0 }}\n        Azul(k) => {{ return k }}\n        Verde => {{ return 1 }}\n    }}\n}}")
-    imps = [f'import "m{j}.kilo" as a{j}' for j in deps]
+    imps = [f'import "m{j}.tnax" as a{j}' for j in deps]
     return imps, chunks, c
 
 
@@ -3545,7 +3545,7 @@ def h7_reformat_fuzz(n=120, seed=313):
         bad = rnd.randrange(k_mod)
         style = [{"enum": rnd.randrange(5)} for _ in range(k_mod)]
         gen = [_h7_gen_module(rnd, i, k_mod, deps[i], pubs[i], style[i]) for i in range(k_mod)]
-        mimps = [f'import "m{j}.kilo" as a{j}' for j in top]
+        mimps = [f'import "m{j}.tnax" as a{j}' for j in top]
         mchunks = ["fn main() {\n" + "\n".join(f"    print(a{j}.f({q + 2}))" for q, j in enumerate(top)) + "\n}"]
         extra_mod = {i: [] for i in range(k_mod)}
         extra_imp = {i: [] for i in range(k_mod)}
@@ -3558,7 +3558,7 @@ def h7_reformat_fuzz(n=120, seed=313):
         elif kind == "dup":
             extra_mod[bad].append("fn helper(x: Int) -> Int { return x }")
         elif kind == "badimp":
-            extra_imp[bad].append(rnd.choice(['import "../etc/passwd"', 'import "/etc/passwd.kilo"', 'import "a//b.kilo"', 'import "x.txt"']))
+            extra_imp[bad].append(rnd.choice(['import "../etc/passwd"', 'import "/etc/passwd.tnax"', 'import "a//b.tnax"', 'import "x.txt"']))
         elif kind == "main_in_mod":
             extra_mod[bad].append("fn main() { }")
         elif kind == "privtype":
@@ -3577,7 +3577,7 @@ def h7_reformat_fuzz(n=120, seed=313):
             gen[t] = _h7_gen_module(rnd, t, k_mod, deps[t], pubs[t], style[t])
             mchunks.insert(0, "fn zz() -> Int { match a%d.Rojo { a%d.Rojo => { return 1 }\n a%d.Azul(k) => { return k }\n a%d.Verde => { return 2 } } }" % (t, t, t, t))
         elif kind == "cycle":
-            extra_imp[t].append(f'import "m{t}.kilo" as self_')
+            extra_imp[t].append(f'import "m{t}.tnax" as self_')
         # (un módulo no alcanzable no se analiza: la inyección puede quedar fuera del grafo y dar OK en todos los formatos)
         results = []
         for mode in ("canon", "mix1", "mix2"):
@@ -3586,10 +3586,10 @@ def h7_reformat_fuzz(n=120, seed=313):
             files = {}
             for i in range(k_mod):
                 imps, chunks, c = gen[i]
-                files[f"m{i}.kilo"] = _h7_layout(rnd if mode != "canon" else rnd, imps + extra_imp[i], chunks + extra_mod[i], mode)
-            files["main.kilo"] = _h7_layout(rnd, mimps, mchunks, mode)
+                files[f"m{i}.tnax"] = _h7_layout(rnd if mode != "canon" else rnd, imps + extra_imp[i], chunks + extra_mod[i], mode)
+            files["main.tnax"] = _h7_layout(rnd, mimps, mchunks, mode)
             _h7_tree(d, files)
-            r = run(["check", os.path.join(d, "main.kilo"), "--json"], timeout=120)
+            r = run(["check", os.path.join(d, "main.tnax"), "--json"], timeout=120)
             try:
                 j = json.loads(r.stdout)
             except Exception:
@@ -3611,7 +3611,7 @@ def h7_reformat_fuzz(n=120, seed=313):
             ran += 1
             outs = []
             for mode, j, d in results:
-                r = run(["run", os.path.join(d, "main.kilo")], timeout=120)
+                r = run(["run", os.path.join(d, "main.tnax")], timeout=120)
                 outs.append((r.returncode, r.stdout))
             check(f"h7rf/{idx}-run", len(set(outs)) == 1 and outs[0][0] == 0, str(outs)[:300])
     print(f"h7_reformat_fuzz: {n} programas × 3 formatos, {oks} OK / {errs} con error (mismo diagnóstico en los 3), {ran} ejecutados, {ok - n_ok0} comprobaciones OK")
@@ -3623,17 +3623,17 @@ def h7_hostile_names_fuzz(n=60, seed=424):
     rnd = random.Random(seed)
     base = os.path.join(_TMP_ROOT, "h7hn")
     alpha = ['"', "\\", "?", "=", "/*", "*/", "//", "%", "$", "`", "'", ";", "{", "}", "#", " ", "\t", "\n", "\r", "(", ")", "<", ">", "|", "&", "!", "~", "ñ", "é", "日", "\udcff", "\udc80", "a", "b", "_", "-", ".", "??/", "??=", "\\\n", "%s", "%n", "\x01", "\x7f"]
-    ok_src = 'import "m.kilo"\nfn main() {\n    print(m.g())\n    print(10 / (m.g() - 5))\n}\n'
+    ok_src = 'import "m.tnax"\nfn main() {\n    print(m.g())\n    print(10 / (m.g() - 5))\n}\n'
     n_ok0, k90 = ok, 0
     for idx in range(n):
         nm = "".join(rnd.choice(alpha) for _ in range(rnd.randint(1, 12)))
         if rnd.random() < 0.7:
-            nm += ".kilo"
+            nm += ".tnax"
         nm = nm.replace("/", "_") if "/" in nm.replace("/*", "").replace("*/", "").replace("//", "") else nm.replace("/", "_")
         nm = nm.replace("\0", "")
         d = os.path.join(base, str(idx))
         os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "m.kilo"), "w") as fh:
+        with open(os.path.join(d, "m.tnax"), "w") as fh:
             fh.write("pub fn g() -> Int { return 5 }\n")
         try:
             with open(os.path.join(os.fsencode(d), os.fsencode(nm)), "w") as fh:
@@ -3646,18 +3646,18 @@ def h7_hostile_names_fuzz(n=60, seed=424):
             k90 += 1
         check(f"h7hn/{idx}", good, f"{nm!r} {r.returncode} {r.stdout!r} {r.stderr[:200]!r}")
         # un módulo con un nombre hostil en la ruta del import: K026/K027, nunca K90x
-        bad_imp = "x" + "".join(rnd.choice(alpha) for _ in range(rnd.randint(1, 6))) + ".kilo"
+        bad_imp = "x" + "".join(rnd.choice(alpha) for _ in range(rnd.randint(1, 6))) + ".tnax"
         src2 = 'import "' + bad_imp.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "") + '"\nfn main() { }\n'
-        with open(os.path.join(d, "main2.kilo"), "w", errors="surrogateescape") as fh:
+        with open(os.path.join(d, "main2.tnax"), "w", errors="surrogateescape") as fh:
             fh.write(src2.encode("utf-8", "surrogateescape").decode("utf-8", "replace"))
-        r = run(["check", os.path.join(d, "main2.kilo"), "--json"], timeout=60)
+        r = run(["check", os.path.join(d, "main2.tnax"), "--json"], timeout=60)
         check(f"h7hn/{idx}-import", r.returncode == 1 and b"K90" not in r.stdout + r.stderr and b"Traceback" not in r.stderr, f"{bad_imp!r} {r.stdout[:200]!r}")
     print(f"h7_hostile_names_fuzz: {n} nombres, {k90} K90x, {ok - n_ok0} comprobaciones OK")
 
 
 # ---------------------------------------------------------------- H8: herramientas (fmt, test, sugerencias) y menores de H7-r2
 H8_SAMPLE = '''// cabecera del archivo
-import "util.kilo" as u
+import "util.tnax" as u
 struct P { x: Int, y: Int }   // punto
 enum Shape { Circle(Dec)
    Sq(Dec, Dec), Nada }
@@ -3707,10 +3707,10 @@ def h8_minor():
     """Menores de H7-r2: m1 (O_PATH + /proc/self/fd: FIFO y dispositivo nunca se abren), m2 (--json con ruta no UTF-8), m3 (recorte)."""
     base = os.path.join(_TMP_ROOT, "h8m")
     # m1: una FIFO como módulo: K027 y NADIE la abre (un escritor O_NONBLOCK solo entra si hay un lector)
-    d = _h7_tree(os.path.join(base, "fifo"), {"main.kilo": 'import "lib/alt.kilo"\nfn main() { }\n', "lib/alt.kilo": ("fifo",)})
+    d = _h7_tree(os.path.join(base, "fifo"), {"main.tnax": 'import "lib/alt.tnax"\nfn main() { }\n', "lib/alt.tnax": ("fifo",)})
     import threading
     stop, opened = [False], [0]
-    fifo = os.path.join(d, "lib", "alt.kilo")
+    fifo = os.path.join(d, "lib", "alt.tnax")
 
     def writer():
         while not stop[0]:
@@ -3730,73 +3730,73 @@ def h8_minor():
     check("h8m/m1-fifo-k027", set(codes) == {"K027"}, str(set(codes)))
     check("h8m/m1-fifo-nunca-abierta", opened[0] == 0, f"un escritor entró {opened[0]} veces: alguien abrió la FIFO")
     # m1: dispositivo
-    d = _h7_tree(os.path.join(base, "dev"), {"main.kilo": 'import "lib/alt.kilo"\nfn main() { }\n', "lib": ("dir",)})
+    d = _h7_tree(os.path.join(base, "dev"), {"main.tnax": 'import "lib/alt.tnax"\nfn main() { }\n', "lib": ("dir",)})
     try:
-        os.mknod(os.path.join(d, "lib", "alt.kilo"), 0o600 | __import__("stat").S_IFCHR, os.makedev(1, 3))
+        os.mknod(os.path.join(d, "lib", "alt.tnax"), 0o600 | __import__("stat").S_IFCHR, os.makedev(1, 3))
         j = _h7_check(d)
         check("h8m/m1-dispositivo", j.get("code") == "K027" and "no es un archivo regular" in j.get("message", ""), str(j))
     except (PermissionError, OSError):
         pass
     # m1: enlace simbólico / duro / regular siguen igual
-    d = _h7_tree(os.path.join(base, "ok"), {"main.kilo": 'import "m.kilo"\nfn main() { print(m.f()) }\n', "m.kilo": "pub fn f() -> Int { return 4 }\n"})
-    r = run(["run", os.path.join(d, "main.kilo")])
+    d = _h7_tree(os.path.join(base, "ok"), {"main.tnax": 'import "m.tnax"\nfn main() { print(m.f()) }\n', "m.tnax": "pub fn f() -> Int { return 4 }\n"})
+    r = run(["run", os.path.join(d, "main.tnax")])
     check("h8m/m1-regular", r.stdout == b"4\n", str(r))
-    d = _h7_tree(os.path.join(base, "sym"), {"main.kilo": 'import "m.kilo"\nfn main() { }\n', "real.kilo": "pub fn f() -> Int { return 4 }\n", "m.kilo": ("symlink", "real.kilo")})
+    d = _h7_tree(os.path.join(base, "sym"), {"main.tnax": 'import "m.tnax"\nfn main() { }\n', "real.tnax": "pub fn f() -> Int { return 4 }\n", "m.tnax": ("symlink", "real.tnax")})
     check("h8m/m1-symlink", _h7_check(d).get("code") == "K027", "")
-    d = _h7_tree(os.path.join(base, "hard"), {"main.kilo": 'import "m.kilo"\nfn main() { }\n', "real.kilo": "pub fn f() -> Int { return 4 }\n"})
-    os.link(os.path.join(d, "real.kilo"), os.path.join(d, "m.kilo"))
+    d = _h7_tree(os.path.join(base, "hard"), {"main.tnax": 'import "m.tnax"\nfn main() { }\n', "real.tnax": "pub fn f() -> Int { return 4 }\n"})
+    os.link(os.path.join(d, "real.tnax"), os.path.join(d, "m.tnax"))
     check("h8m/m1-enlace-duro", _h7_check(d).get("code") == "K027", "")
     # m2: ruta que no es UTF-8: nunca traza, JSON válido
     nu = os.path.join(os.fsencode(base), b"nu\xff\xfe")
     os.makedirs(nu, exist_ok=True)
-    bad = os.path.join(nu, b"e\xff.kilo")
+    bad = os.path.join(nu, b"e\xff.tnax")
     with open(bad, "wb") as fh:
         fh.write(b"fn main() { let x: Int = \"a\" }\n")
-    good = os.path.join(nu, b"g\xff.kilo")
+    good = os.path.join(nu, b"g\xff.tnax")
     with open(good, "wb") as fh:
         fh.write(b"fn main() { print(1) }\n")
     for cmd in ("check", "run", "build", "c"):
         extra = ["-o", os.path.join(base, "nu_out")] if cmd == "build" else []
-        r = subprocess.run(KILO + [cmd, bad, "--json", *extra], capture_output=True, timeout=120)
+        r = subprocess.run(TENAXO + [cmd, bad, "--json", *extra], capture_output=True, timeout=120)
         try:
             dj = json.loads(r.stdout)
         except Exception:
             dj = {}
         check(f"h8m/m2-json-{cmd}", r.returncode == 1 and b"Traceback" not in r.stderr and dj.get("code") == "K052" and "\\xff" in dj.get("file", ""),
               f"{r.returncode} {r.stdout[:200]!r} {r.stderr[:200]!r}")
-    r = subprocess.run(KILO + ["check", good, "--json"], capture_output=True, timeout=120)
+    r = subprocess.run(TENAXO + ["check", good, "--json"], capture_output=True, timeout=120)
     check("h8m/m2-check-ok", r.returncode == 0 and b"Traceback" not in r.stderr and json.loads(r.stdout).get("ok") is True, f"{r.stdout!r} {r.stderr[:200]!r}")
-    r = subprocess.run(KILO + ["check", good], capture_output=True, timeout=120)
+    r = subprocess.run(TENAXO + ["check", good], capture_output=True, timeout=120)
     check("h8m/m2-check-ok-texto", r.returncode == 0 and b"Traceback" not in r.stderr, f"{r.stdout!r} {r.stderr[:200]!r}")
-    r = subprocess.run(KILO + ["fmt", bad, "--json"], capture_output=True, timeout=120)
+    r = subprocess.run(TENAXO + ["fmt", bad, "--json"], capture_output=True, timeout=120)
     check("h8m/m2-fmt", r.returncode == 0 and b"Traceback" not in r.stderr, f"{r.returncode} {r.stdout[:100]!r} {r.stderr[:100]!r}")
     # m3: ningún identificador de más de 40 caracteres en un mensaje de un programa con módulos (tipos incluidos)
     longn = "SECRETXYZ" + "Q" * 230
     d = _h7_tree(os.path.join(base, "clip"), {
-        "main.kilo": 'import "m.kilo"\nfn main() {\n    let x: Int = m.make()\n    print(x)\n}\n',
-        "m.kilo": f"pub struct {longn} {{ a: Int }}\npub fn make() -> {longn} {{ return {longn} {{ a: 1 }} }}\n"})
+        "main.tnax": 'import "m.tnax"\nfn main() {\n    let x: Int = m.make()\n    print(x)\n}\n',
+        "m.tnax": f"pub struct {longn} {{ a: Int }}\npub fn make() -> {longn} {{ return {longn} {{ a: 1 }} }}\n"})
     j = _h7_check(d)
     txt = j.get("message", "") + j.get("hint", "")
     import re as _re
     check("h8m/m3-recorte-tipos", j.get("code") == "K052" and not _re.search(r"[A-Za-z0-9_]{41,}", txt) and "SECRETXYZ" in txt, str(j)[:400])
-    d = _h7_tree(os.path.join(base, "clip2"), {"main.kilo": 'fn main() {\n    let x: Int = "a"\n    print(' + "z" * 60 + ')\n}\n'})
-    r = run(["check", os.path.join(d, "main.kilo"), "--json"])
+    d = _h7_tree(os.path.join(base, "clip2"), {"main.tnax": 'fn main() {\n    let x: Int = "a"\n    print(' + "z" * 60 + ')\n}\n'})
+    r = run(["check", os.path.join(d, "main.tnax"), "--json"])
     check("h8m/m3-un-solo-archivo-igual", json.loads(r.stdout).get("code") == "K052", r.stdout.decode()[:200])
-    d = _h7_tree(os.path.join(base, "clip3"), {"main.kilo": "fn main() {\n    print(" + "z" * 60 + ")\n}\n"})
-    r = run(["check", os.path.join(d, "main.kilo"), "--json"])
+    d = _h7_tree(os.path.join(base, "clip3"), {"main.tnax": "fn main() {\n    print(" + "z" * 60 + ")\n}\n"})
+    r = run(["check", os.path.join(d, "main.tnax"), "--json"])
     check("h8m/m3-un-solo-archivo-sin-recorte", ("z" * 60) in json.loads(r.stdout).get("message", ""), r.stdout.decode()[:200])
 
 
 def h8_fmt():
     base = os.path.join(_TMP_ROOT, "h8f")
     os.makedirs(base, exist_ok=True)
-    p = os.path.join(base, "s.kilo")
+    p = os.path.join(base, "s.tnax")
     with open(p, "w") as fh:
         fh.write(H8_SAMPLE)
     r = _h8_fmt(p)
     out = r.stdout.decode()
     check("h8f/ok", r.returncode == 0 and out.endswith("\n") and "\t" not in out, f"{r.returncode} {r.stderr[:300]!r}")
-    q = os.path.join(base, "s2.kilo")
+    q = os.path.join(base, "s2.tnax")
     with open(q, "w") as fh:
         fh.write(out)
     r2 = _h8_fmt(q)
@@ -3815,7 +3815,7 @@ def h8_fmt():
     r = _h8_fmt(p, "--check", "--write")
     check("h8f/check-y-write", r.returncode == 2, str(r))
     # --write atómico: mismo contenido que stdout, modo conservado, sin temporales, sin tocar si ya está formateado
-    w = os.path.join(base, "w.kilo")
+    w = os.path.join(base, "w.tnax")
     with open(w, "w") as fh:
         fh.write(H8_SAMPLE)
     os.chmod(w, 0o640)
@@ -3826,15 +3826,15 @@ def h8_fmt():
     r = _h8_fmt(w, "--write")
     check("h8f/write-sin-cambios", r.returncode == 0 and os.stat(w).st_ino == ino, "")
     # --write no sigue enlaces simbólicos
-    tgt = os.path.join(base, "tgt.kilo")
+    tgt = os.path.join(base, "tgt.tnax")
     with open(tgt, "w") as fh:
         fh.write(H8_SAMPLE)
-    ln = os.path.join(base, "ln.kilo")
-    os.symlink("tgt.kilo", ln)
+    ln = os.path.join(base, "ln.tnax")
+    os.symlink("tgt.tnax", ln)
     r = _h8_fmt(ln, "--write")
     check("h8f/write-symlink", r.returncode != 0 and open(tgt).read() == H8_SAMPLE and os.path.islink(ln), str(r))
     # una FIFO no se abre (no se queda colgado) ni con --write ni sin él
-    ff = os.path.join(base, "fifo.kilo")
+    ff = os.path.join(base, "fifo.tnax")
     os.mkfifo(ff)
     for flags in (["--write"], []):
         try:
@@ -3843,7 +3843,7 @@ def h8_fmt():
         except subprocess.TimeoutExpired:
             check(f"h8f/fifo{flags}", False, "se quedó colgado abriendo la FIFO")
     # entrada inválida: error normal, nada modificado
-    inv = os.path.join(base, "inv.kilo")
+    inv = os.path.join(base, "inv.tnax")
     src_inv = "fn main() {\n  let x = (1 + \n}\n"
     with open(inv, "w") as fh:
         fh.write(src_inv)
@@ -3855,7 +3855,7 @@ def h8_fmt():
     # semántica: los ejemplos con el mismo resultado antes y después (normal y --sanitize en el hola)
     ex = os.path.join(ROOT, "ejemplos")
     n_same = 0
-    names = [f for f in sorted(os.listdir(ex)) if f.endswith(".kilo") and f not in ("io_csv.kilo",)]
+    names = [f for f in sorted(os.listdir(ex)) if f.endswith(".tnax") and f not in ("io_csv.tnax",)]
     for f in names:
         src = os.path.join(ex, f)
         dst = os.path.join(base, "e_" + f)
@@ -3870,26 +3870,26 @@ def h8_fmt():
         idem = _h8_fmt(dst).stdout == r.stdout
         check(f"h8f/ejemplo-{f}", same and idem, f"{ra.returncode} {rb.returncode} {ra.stdout[:80]!r} {rb.stdout[:80]!r} {rb.stderr[:100]!r}")
         n_same += same and idem
-    src = os.path.join(ex, "cartera.kilo")
-    dst = os.path.join(base, "e_cartera.kilo")
+    src = os.path.join(ex, "cartera.tnax")
+    dst = os.path.join(base, "e_cartera.tnax")
     same, ra, rb = _h8_run_cmp(src, dst, ["--sanitize"])
     check("h8f/ejemplo-sanitize", same, f"{ra.returncode} {rb.returncode} {rb.stderr[:200]!r}")
     # módulos: cada archivo del proyecto se formatea sin tocar `alias.nombre`; mismo resultado
-    d = _h7_tree(os.path.join(base, "mods"), {"main.kilo": H7_MAIN, "lib/geo.kilo": H7_GEO, "util.kilo": "pub fn doble(x: Int) -> Int { return x * 2 }\n"})
+    d = _h7_tree(os.path.join(base, "mods"), {"main.tnax": H7_MAIN, "lib/geo.tnax": H7_GEO, "util.tnax": "pub fn doble(x: Int) -> Int { return x * 2 }\n"})
     d2 = os.path.join(base, "mods2")
-    for rel in ("main.kilo", "lib/geo.kilo", "util.kilo"):
+    for rel in ("main.tnax", "lib/geo.tnax", "util.tnax"):
         r = _h8_fmt(os.path.join(d, rel))
         os.makedirs(os.path.dirname(os.path.join(d2, rel)), exist_ok=True)
         with open(os.path.join(d2, rel), "wb") as fh:
             fh.write(r.stdout)
         check(f"h8f/modulos-{rel}", r.returncode == 0 and _h8_fmt(os.path.join(d2, rel)).stdout == r.stdout, r.stderr.decode()[:200])
-    r = run(["run", os.path.join(d2, "main.kilo")])
+    r = run(["run", os.path.join(d2, "main.tnax")])
     check("h8f/modulos-salida", r.stdout.decode() == H7_MAIN_OUT, str(r))
-    check("h8f/modulos-alias", "geo.Punto { x: 3, y: 4 }" in open(os.path.join(d2, "main.kilo")).read()
-          and "geo.Cerca =>" in open(os.path.join(d2, "main.kilo")).read(), open(os.path.join(d2, "main.kilo")).read()[:400])
+    check("h8f/modulos-alias", "geo.Punto { x: 3, y: 4 }" in open(os.path.join(d2, "main.tnax")).read()
+          and "geo.Cerca =>" in open(os.path.join(d2, "main.tnax")).read(), open(os.path.join(d2, "main.tnax")).read()[:400])
     # contenedores: ancho y comentarios dentro
     wide = "fn main() {\n    let xs = [" + ", ".join(str(1000 + i) for i in range(40)) + "]\n    print(xs)\n}\n"
-    w2 = os.path.join(base, "wide.kilo")
+    w2 = os.path.join(base, "wide.tnax")
     with open(w2, "w") as fh:
         fh.write(wide)
     o1 = _h8_fmt(w2).stdout
@@ -3897,7 +3897,7 @@ def h8_fmt():
         fh.write(o1)
     check("h8f/ancho", o1.decode().count("\n") > 40 and all(len(x) <= 100 for x in o1.decode().splitlines()) and _h8_fmt(w2).stdout == o1, o1.decode()[:200])
     cm_src = "fn main() {\n    print([\n        1, // uno\n        // antes del dos\n        2,\n    ])\n}\n"
-    w3 = os.path.join(base, "cm.kilo")
+    w3 = os.path.join(base, "cm.tnax")
     with open(w3, "w") as fh:
         fh.write(cm_src)
     o3 = _h8_fmt(w3).stdout.decode()
@@ -3905,7 +3905,7 @@ def h8_fmt():
           or ("// uno" in o3 and "// antes del dos" in o3), o3)
     # interpolación con lambda de una línea y paréntesis necesarios
     tr = 'fn main() {\n  let a = 10 - (3 - 2)\n  let b = -(1 + 2) * 3\n  let c = not (1 < 2)\n  let f = (fn(x: Int) -> Int { return x })(3)\n  print("\\(f)", a, b, c)\n}\n'
-    w4 = os.path.join(base, "tr.kilo")
+    w4 = os.path.join(base, "tr.tnax")
     with open(w4, "w") as fh:
         fh.write(tr)
     o4 = _h8_fmt(w4)
@@ -3919,7 +3919,7 @@ def h8_fmt():
     # (2) un comentario ANTES de la apertura de un contenedor que se parte no puede quedar dentro de él (la 2.ª pasada lo partiría distinto)
     for nm, src_, want in (("rg1", 'fn main() {\n    rint//x\n("héllo"[0..2])\n}\n', None),
                            ("rg2", 'fn f(a: Int) -> Int { return a }\nfn main() {\n    let x = 1 + // c1\n        f(\n            2 ) + f(1) // c2\n    print(x)\n}\n', "// c1")):
-        pp = os.path.join(base, nm + ".kilo")
+        pp = os.path.join(base, nm + ".tnax")
         with open(pp, "w") as fh:
             fh.write(src_)
         o1 = _h8_fmt(pp)
@@ -3930,7 +3930,7 @@ def h8_fmt():
               f"{o1.returncode} {o1.stderr[:200]!r} {o1.stdout.decode()!r}")
     # test fn se conserva
     tt = "test fn  uno(){ assert( 1==1 ) }\n"
-    w5 = os.path.join(base, "tt.kilo")
+    w5 = os.path.join(base, "tt.tnax")
     with open(w5, "w") as fh:
         fh.write(tt)
     check("h8f/test-fn", _h8_fmt(w5).stdout == b"test fn uno() {\n    assert(1 == 1)\n}\n", str(_h8_fmt(w5)))
@@ -3969,7 +3969,7 @@ fn main() { print("programa") }
 def h8_test():
     base = os.path.join(_TMP_ROOT, "h8t")
     os.makedirs(base, exist_ok=True)
-    p = os.path.join(base, "t.kilo")
+    p = os.path.join(base, "t.tnax")
     with open(p, "w") as fh:
         fh.write(H8_TESTS)
     r = run(["test", p], timeout=300)
@@ -3981,7 +3981,7 @@ def h8_test():
     # run ignora los test fn; check los comprueba
     r = run(["run", p])
     check("h8t/run-ignora", r.stdout == b"programa\n" and r.returncode == 0, str(r))
-    bad = os.path.join(base, "bad.kilo")
+    bad = os.path.join(base, "bad.tnax")
     with open(bad, "w") as fh:
         fh.write('fn main() { print(1) }\ntest fn x() { let a: Int = "t" }\n')
     check("h8t/run-ignora-tipos", run(["run", bad]).stdout == b"1\n", "")
@@ -3990,7 +3990,7 @@ def h8_test():
     r = run(["test", bad, "--json"])
     check("h8t/test-comprueba", r.returncode == 1 and json.loads(r.stdout).get("code") == "K052", str(r))
     # todos pasan: código 0
-    ok_ = os.path.join(base, "ok.kilo")
+    ok_ = os.path.join(base, "ok.tnax")
     with open(ok_, "w") as fh:
         fh.write("test fn a() { assert(true) }\ntest fn b() { assert_eq(1 + 1, 2)\n assert_eq(1.5, 1.5)\n assert_eq(true, true) }\n")
     r = run(["test", ok_])
@@ -4000,60 +4000,60 @@ def h8_test():
     r = run(["test", ok_, "--filter=b"])
     check("h8t/filter", r.returncode == 0 and r.stdout.decode().rstrip().endswith("1 pasados, 0 fallados") and "ok      b" in r.stdout.decode(), str(r))
     # sin main; contextual: `test` sigue valiendo como nombre
-    ctx = os.path.join(base, "ctxual.kilo")
+    ctx = os.path.join(base, "ctxual.tnax")
     with open(ctx, "w") as fh:
         fh.write('fn test(x: Int) -> Int { return x + 1 }\nfn main() {\n    let assert = 3\n    var test2 = test(assert)\n    print(test2)\n}\n')
     r = run(["run", ctx])
     check("h8t/contextual", r.stdout == b"4\n", str(r))
     # assert fuera de test fn o dentro de una lambda no existe
-    a1 = os.path.join(base, "a1.kilo")
+    a1 = os.path.join(base, "a1.tnax")
     with open(a1, "w") as fh:
         fh.write("fn main() { assert(true) }\n")
     check("h8t/assert-fuera", json.loads(run(["check", a1, "--json"]).stdout).get("code") == "K043", "")
-    a2 = os.path.join(base, "a2.kilo")
+    a2 = os.path.join(base, "a2.tnax")
     with open(a2, "w") as fh:
         fh.write("test fn t() { let f = fn(x: Int) -> Int { assert(x > 0)\n return x }\n let y = f(1) }\n")
     j = json.loads(run(["check", a2, "--json"]).stdout)
     check("h8t/assert-en-lambda", j.get("code") in ("K043", "K020") and "assert" in j.get("hint", "") + j.get("message", ""), str(j))
-    a3 = os.path.join(base, "a3.kilo")
+    a3 = os.path.join(base, "a3.tnax")
     with open(a3, "w") as fh:
         fh.write("test fn t() { assert(1) }\n")
     check("h8t/assert-tipo", json.loads(run(["check", a3, "--json"]).stdout).get("code") == "K042", "")
-    a4 = os.path.join(base, "a4.kilo")
+    a4 = os.path.join(base, "a4.tnax")
     with open(a4, "w") as fh:
         fh.write("test fn t() { assert_eq(1, 1.5) }\n")
     check("h8t/assert_eq-mezcla", json.loads(run(["check", a4, "--json"]).stdout).get("code") == "K032", "")
-    a5 = os.path.join(base, "a5.kilo")
+    a5 = os.path.join(base, "a5.tnax")
     with open(a5, "w") as fh:
         fh.write("test fn t() { }\ntest fn t() { }\n")
     check("h8t/duplicado", json.loads(run(["check", a5, "--json"]).stdout).get("code") == "K011", "")
-    a6 = os.path.join(base, "a6.kilo")
+    a6 = os.path.join(base, "a6.tnax")
     with open(a6, "w") as fh:
         fh.write("var x = 1\n")
     # módulos: el test usa funciones de un módulo; los test fn de un módulo importado se ignoran
     d = _h7_tree(os.path.join(base, "mod"), {
-        "t.kilo": 'import "lib/m.kilo"\ntest fn suma() { assert_eq(m.suma(2, 3), 5) }\ntest fn mal() { assert_eq(m.suma(2, 3), 6) }\n',
-        "lib/m.kilo": "pub fn suma(a: Int, b: Int) -> Int { return a + b }\ntest fn interno() { assert(false) }\n"})
-    r = run(["test", os.path.join(d, "t.kilo")])
+        "t.tnax": 'import "lib/m.tnax"\ntest fn suma() { assert_eq(m.suma(2, 3), 5) }\ntest fn mal() { assert_eq(m.suma(2, 3), 6) }\n',
+        "lib/m.tnax": "pub fn suma(a: Int, b: Int) -> Int { return a + b }\ntest fn interno() { assert(false) }\n"})
+    r = run(["test", os.path.join(d, "t.tnax")])
     check("h8t/modulos", r.returncode == 1 and r.stdout.decode().rstrip().endswith("1 pasados, 1 fallados") and "interno" not in r.stdout.decode(), str(r))
     # E/S: sin --allow el test no ve archivos; con --allow read:DIR sí
-    dd = _h7_tree(os.path.join(base, "io"), {"datos/a.txt": "hola", "t.kilo": 'use io\ntest fn lee(ctx: Ctx) {\n    match read_file(ctx, "a.txt") {\n        Ok(t) => { assert_eq(t, "hola") }\n        Err(e) => { assert(false) }\n    }\n}\n'})
-    r = run(["test", os.path.join(dd, "t.kilo")])
+    dd = _h7_tree(os.path.join(base, "io"), {"datos/a.txt": "hola", "t.tnax": 'use io\ntest fn lee(ctx: Ctx) {\n    match read_file(ctx, "a.txt") {\n        Ok(t) => { assert_eq(t, "hola") }\n        Err(e) => { assert(false) }\n    }\n}\n'})
+    r = run(["test", os.path.join(dd, "t.tnax")])
     check("h8t/io-sin-capacidad", r.returncode == 1 and "FALLO   lee" in r.stdout.decode(), str(r))
-    r = run(["test", os.path.join(dd, "t.kilo"), "--allow", "read:" + os.path.join(dd, "datos")])
+    r = run(["test", os.path.join(dd, "t.tnax"), "--allow", "read:" + os.path.join(dd, "datos")])
     check("h8t/io-con-capacidad", r.returncode == 0 and r.stdout.decode().rstrip().endswith("1 pasados, 0 fallados"), str(r))
     r = run(["test", ok_, "--allow", "read"])
     check("h8t/allow-sin-io", r.returncode == 2, str(r))
     # un test no puede alterar a otro: estado global no existe; y un fallo no impide el resto
     many = "".join(f"test fn t{i}() {{ assert_eq({i}, {i if i % 3 else i + 1}) }}\n" for i in range(12))
-    mp = os.path.join(base, "many.kilo")
+    mp = os.path.join(base, "many.tnax")
     with open(mp, "w") as fh:
         fh.write(many)
     r = run(["test", mp], timeout=300)
     check("h8t/aislados", r.stdout.decode().rstrip().endswith("8 pasados, 4 fallados") and r.returncode == 1, str(r.stdout[-200:]))
     # `c`/`run`/`build` ignoran los tests: el C es idéntico al del programa sin ellos
-    p0 = os.path.join(base, "sin_tests.kilo")
-    p1 = os.path.join(base, "con_tests.kilo")
+    p0 = os.path.join(base, "sin_tests.tnax")
+    p1 = os.path.join(base, "con_tests.tnax")
     prog0 = "fn dos() -> Int { return 2 }\nfn main() { print(dos()) }\n"
     with open(p0, "w") as fh:
         fh.write(prog0)
@@ -4064,21 +4064,21 @@ def h8_test():
     r = run(["run", p1])
     check("h8t/run-con-tests", r.stdout == b"2\n" and r.returncode == 0, str(r))
     # un test con el mismo nombre que una función no choca; los tests no se pueden llamar
-    p2 = os.path.join(base, "nombres.kilo")
+    p2 = os.path.join(base, "nombres.tnax")
     with open(p2, "w") as fh:
         fh.write("fn dos() -> Int { return 2 }\ntest fn dos() { assert_eq(dos(), 2) }\nfn main() { print(dos()) }\n")
     r = run(["test", p2])
     check("h8t/nombre-de-funcion", r.returncode == 0 and r.stdout.decode().rstrip().endswith("1 pasados, 0 fallados"), str(r))
-    p3 = os.path.join(base, "llama.kilo")
+    p3 = os.path.join(base, "llama.tnax")
     with open(p3, "w") as fh:
         fh.write("test fn t() { }\nfn main() { t() }\n")
     check("h8t/no-se-llama", json.loads(run(["check", p3, "--json"]).stdout).get("code") == "K043", "")
     # test sin cuerpo válido / con retorno
-    p4 = os.path.join(base, "ret.kilo")
+    p4 = os.path.join(base, "ret.tnax")
     with open(p4, "w") as fh:
         fh.write("test fn t() -> Int { return 1 }\n")
     check("h8t/sin-retorno", json.loads(run(["check", p4, "--json"]).stdout).get("code") == "K002", "")
-    p5 = os.path.join(base, "pub.kilo")
+    p5 = os.path.join(base, "pub.tnax")
     with open(p5, "w") as fh:
         fh.write("pub test fn t() { }\n")
     check("h8t/sin-pub", json.loads(run(["check", p5, "--json"]).stdout).get("code") == "K002", "")
@@ -4089,7 +4089,7 @@ def h8_suggest():
     os.makedirs(base, exist_ok=True)
 
     def chk(name, src, code, frag, absent=()):
-        p = os.path.join(base, name + ".kilo")
+        p = os.path.join(base, name + ".tnax")
         with open(p, "w") as fh:
             fh.write(src)
         j = json.loads(run(["check", p, "--json"]).stdout)
@@ -4119,19 +4119,19 @@ def h8_suggest():
     chk("null", pre + "fn main() { let a = null\n print(a) }\n", "K020", "None")
     # módulos: alias mal escrito, nombre exportado mal escrito, y PRIVACIDAD
     d = _h7_tree(os.path.join(base, "mods"), {
-        "lib/util.kilo": "pub fn calcula(a: Int) -> Int { return secreto(a) }\nfn secreto(a: Int) -> Int { return a }\npub struct Dato { v: Int }\nstruct Oculto { w: Int }\n"
+        "lib/util.tnax": "pub fn calcula(a: Int) -> Int { return secreto(a) }\nfn secreto(a: Int) -> Int { return a }\npub struct Dato { v: Int }\nstruct Oculto { w: Int }\n"
                          "pub fn dos() -> Int { return secreta(1) }\nfn secreta(a: Int) -> Int { return a }\n",
-        "lib/otro.kilo": "pub fn dos() -> Int { return 2 }\nfn clave_privada() -> Int { return 1 }\n",
+        "lib/otro.tnax": "pub fn dos() -> Int { return 2 }\nfn clave_privada() -> Int { return 1 }\n",
     })
 
     def chkm(name, main_src, code, frag, absent=()):
-        with open(os.path.join(d, name + ".kilo"), "w") as fh:
+        with open(os.path.join(d, name + ".tnax"), "w") as fh:
             fh.write(main_src)
-        j = _h7_check(d, name + ".kilo")
+        j = _h7_check(d, name + ".tnax")
         txt = j.get("message", "") + " | " + j.get("hint", "")
         check(f"h8s/mod-{name}", j.get("code") == code and all(f in txt for f in (frag if isinstance(frag, tuple) else (frag,)))
               and not any(a in txt for a in absent), str(j))
-    imps = 'import "lib/util.kilo" as u\nimport "lib/otro.kilo"\n'
+    imps = 'import "lib/util.tnax" as u\nimport "lib/otro.tnax"\n'
     chkm("alias", imps + "fn main() { print(uu.calcula(1)) }\n", "K020", "'u'")
     chkm("export", imps + "fn main() { print(u.calcul(1)) }\n", "K077", "¿quisiste decir 'calcula'?", ("secreto", "secreta"))
     chkm("priv-exacto", imps + "fn main() { print(u.secreto(1)) }\n", "K078", "privado")
@@ -4145,16 +4145,16 @@ def h8_suggest():
     chkm("priv-otro-modulo-clave", imps + "fn main() { print(clave_privad()) }\n", "K043", "", ("clave_privada",))
     chkm("tipo-pub", imps + "fn main() { let o: u.Dat = 1\n print(o) }\n", "K077", "¿quisiste decir 'Dato'?", ("Oculto",))
     # dentro de su propio módulo sí se sugiere lo suyo (privado incluido)
-    with open(os.path.join(d, "lib", "propio.kilo"), "w") as fh:
+    with open(os.path.join(d, "lib", "propio.tnax"), "w") as fh:
         fh.write("fn auxiliar() -> Int { return 1 }\npub fn f() -> Int { return auxiliars() }\n")
-    with open(os.path.join(d, "m2.kilo"), "w") as fh:
-        fh.write('import "lib/propio.kilo"\nfn main() { print(propio.f()) }\n')
-    j = _h7_check(d, "m2.kilo")
+    with open(os.path.join(d, "m2.tnax"), "w") as fh:
+        fh.write('import "lib/propio.tnax"\nfn main() { print(propio.f()) }\n')
+    j = _h7_check(d, "m2.tnax")
     check("h8s/mod-propio", j.get("code") == "K043" and "¿quisiste decir 'auxiliar'?" in j.get("hint", ""), str(j))
 
 
 def h8_fmt_runtime():
-    """Ejecución antes/después de `kilo fmt` con los programas de tests/runtime (los que no miden RSS ni son enormes): mismo código de
+    """Ejecución antes/después de `tenaxo fmt` con los programas de tests/runtime (los que no miden RSS ni son enormes): mismo código de
     salida, misma salida estándar y el mismo error en ejecución (los números de línea se normalizan, porque cambian)."""
     import re as _re
     d = os.path.join(ROOT, "tests", "runtime")
@@ -4163,7 +4163,7 @@ def h8_fmt_runtime():
     norm = lambda x: _re.sub(rb"l(?:i|\xc3\xad)nea \d+", b"linea N", x)
     n = same = 0
     for f in sorted(os.listdir(d)):
-        if not f.endswith(".kilo"):
+        if not f.endswith(".tnax"):
             continue
         spec = json.load(open(os.path.join(d, f[:-5] + ".json")))
         if spec.get("max_rss_mb") or spec.get("skip_run") or "stdout_sha" in spec or spec.get("no_sanitize"):
@@ -4191,7 +4191,7 @@ def h8_reflow_fuzz(n=400, seed=2024):
     (tras `,`, `(`, `[`, `{`, tras un operador binario, antes de `)` `]` `}`) y exige: `fmt` no falla ni da K910, es idempotente,
     conserva todos los comentarios (lo comprueba fmt por dentro), y el programa formateado da el mismo diagnóstico que el reformateado."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("kilo_reflow", os.path.join(ROOT, "kilo.py"))
+    spec = importlib.util.spec_from_file_location("tenaxo_reflow", os.path.join(ROOT, "tenaxo.py"))
     K = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(K)
     sys.setrecursionlimit(20000)
@@ -4199,7 +4199,7 @@ def h8_reflow_fuzz(n=400, seed=2024):
     files = []
     for top in ("tests", "ejemplos"):
         for dp, _dn, fns in os.walk(os.path.join(ROOT, top)):
-            files += [os.path.join(dp, f) for f in fns if f.endswith(".kilo")]
+            files += [os.path.join(dp, f) for f in fns if f.endswith(".tnax")]
     files.sort()
     binops = {"+", "*", "/", "%", "and", "or"}
 
@@ -4207,7 +4207,7 @@ def h8_reflow_fuzz(n=400, seed=2024):
         try:
             K.compile_src(src, path)
             return ("ok",)
-        except K.KiloError as e:
+        except K.TenaxoError as e:
             return ("err", e.code, e.msg)
 
     valid = []
@@ -4222,7 +4222,7 @@ def h8_reflow_fuzz(n=400, seed=2024):
         stack_open.clear()
         try:
             toks = K.lex(b.decode(), 0)
-        except K.KiloError:
+        except K.TenaxoError:
             continue
         out, prev, prev2 = [], None, None
         stack, in_hdr, enum_depth = [], False, []      # pila de aperturas: ¿lista/argumentos donde la gramática admite saltos?
@@ -4270,7 +4270,7 @@ def h8_reflow_fuzz(n=400, seed=2024):
             prev2, prev = prev, tk
         src = "".join(out).encode()
         stats["variantes"] += 1
-        tmp = os.path.join(os.path.dirname(f), ".fmt_reflow_tmp.kilo")
+        tmp = os.path.join(os.path.dirname(f), ".fmt_reflow_tmp.tnax")
         try:
             with open(tmp, "wb") as fh:
                 fh.write(src)
@@ -4280,11 +4280,11 @@ def h8_reflow_fuzz(n=400, seed=2024):
             stats["validas"] += 1
             try:
                 text = K.fmt_source(src)
-            except K.KiloError as e:
+            except K.TenaxoError as e:
                 stats["k910" if e.code == "K910" else "difiere"] += 1
                 print("fmt falla", f, e.code, e.msg[:100])
-                if os.environ.get("KILO_FUZZ_DUMP"):       # (depuración) guarda el programa que falla
-                    with open(os.path.join(os.environ["KILO_FUZZ_DUMP"], "reflow_fail_%d.kilo" % stats["variantes"]), "wb") as fh:
+                if os.environ.get("TENAXO_FUZZ_DUMP"):       # (depuración) guarda el programa que falla
+                    with open(os.path.join(os.environ["TENAXO_FUZZ_DUMP"], "reflow_fail_%d.tnax" % stats["variantes"]), "wb") as fh:
                         fh.write(src)
                 continue
             except Exception as e:
@@ -4310,16 +4310,16 @@ def h8_reflow_fuzz(n=400, seed=2024):
 
 def h8_fmt_fuzz(n_mut=200, seed=88):
     """Corpus de tests/ y ejemplos/ más mutaciones: fmt es idempotente, no cambia el diagnóstico de `check` (código y mensaje) y
-    nunca da K910 ni traza. Todo en proceso (importa kilo.py)."""
+    nunca da K910 ni traza. Todo en proceso (importa tenaxo.py)."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("kilo_fmt_fuzz", os.path.join(ROOT, "kilo.py"))
+    spec = importlib.util.spec_from_file_location("tenaxo_fmt_fuzz", os.path.join(ROOT, "tenaxo.py"))
     K = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(K)
     sys.setrecursionlimit(20000)
     files = []
     for top in ("tests", "ejemplos"):
         for dp, _dn, fns in os.walk(os.path.join(ROOT, top)):
-            files += [os.path.join(dp, f) for f in fns if f.endswith(".kilo")]
+            files += [os.path.join(dp, f) for f in fns if f.endswith(".tnax")]
     files.sort()
     rnd = random.Random(seed)
     toks = [" ", "\n", "{", "}", "(", ")", "[", "]", ",", "//x\n", "+", "-", "=", "==", ".", "?", "fn ", "let ", "\"", "\\(", "match "]
@@ -4344,7 +4344,7 @@ def h8_fmt_fuzz(n_mut=200, seed=88):
         try:
             K.compile_src(src, path)
             return ("ok",)
-        except K.KiloError as e:
+        except K.TenaxoError as e:
             return ("err", e.code, e.msg)
 
     stats = dict(ok=0, rechazado=0, k910=0, no_idem=0, difiere=0, crash=0)
@@ -4372,7 +4372,7 @@ def h8_fmt_fuzz(n_mut=200, seed=88):
             src = comment_noise(open(f, "rb").read())
         try:
             text = K.fmt_source(src)
-        except K.KiloError as e:
+        except K.TenaxoError as e:
             stats["rechazado"] += 1
             if e.code == "K910":
                 stats["k910"] += 1
@@ -4387,9 +4387,9 @@ def h8_fmt_fuzz(n_mut=200, seed=88):
             if K.fmt_source(text.encode()) != text:
                 stats["no_idem"] += 1
                 print("no idempotente", f)
-        except K.KiloError:
+        except K.TenaxoError:
             stats["no_idem"] += 1
-        tmp = os.path.join(os.path.dirname(f), ".fmt_fuzz_tmp.kilo")
+        tmp = os.path.join(os.path.dirname(f), ".fmt_fuzz_tmp.tnax")
         try:
             with open(tmp, "wb") as fh:
                 fh.write(text.encode())
@@ -4422,11 +4422,11 @@ def h8_fix1():
             fh.write(text)
         return pth
     # ---- M1: check/test de un archivo de tests sin main (sin y con use io, con módulos); run/build/c: K012
-    solo = w("m1/solo.kilo", "test fn t() { assert_eq(1, 2) }\n")
-    solo_io = w("m1/solo_io.kilo", "use io\ntest fn t(ctx: Ctx) { assert(1 == 1) }\n")
-    solo_aux = w("m1/solo_aux.kilo", "fn aux(x: Int) -> Int { return x + 1 }\ntest fn t() { assert_eq(aux(1), 2) }\n")
-    w("m1/m.kilo", "pub fn doble(x: Int) -> Int { return x * 2 }\n")
-    solo_mod = w("m1/solo_mod.kilo", 'import "m.kilo" as m\ntest fn t() { assert_eq(m.doble(3), 6) }\n')
+    solo = w("m1/solo.tnax", "test fn t() { assert_eq(1, 2) }\n")
+    solo_io = w("m1/solo_io.tnax", "use io\ntest fn t(ctx: Ctx) { assert(1 == 1) }\n")
+    solo_aux = w("m1/solo_aux.tnax", "fn aux(x: Int) -> Int { return x + 1 }\ntest fn t() { assert_eq(aux(1), 2) }\n")
+    w("m1/m.tnax", "pub fn doble(x: Int) -> Int { return x * 2 }\n")
+    solo_mod = w("m1/solo_mod.tnax", 'import "m.tnax" as m\ntest fn t() { assert_eq(m.doble(3), 6) }\n')
     for nm, pth in (("solo", solo), ("io", solo_io), ("aux", solo_aux), ("mod", solo_mod)):
         for flag in ([], ["--json"]):
             r = run(["check", pth, *flag])
@@ -4438,44 +4438,44 @@ def h8_fix1():
     check("h8f1/M1-test-io", r.returncode == 0 and r.stdout.endswith(b"1 pasados, 0 fallados\n"), repr(r.stdout))
     r = run(["test", solo])
     check("h8f1/M1-test-falla", r.returncode == 1 and r.stdout.endswith(b"0 pasados, 1 fallados\n"), repr(r.stdout))
-    nomain = w("m1/nada.kilo", "fn aux() { }\n")
+    nomain = w("m1/nada.tnax", "fn aux() { }\n")
     check("h8f1/M1-check-sin-main-ni-tests-K012", b"K012" in run(["check", nomain, "--json"]).stdout, "")
     # ---- M2: un test que inunda la salida falla solo ese test; memoria acotada; los demás se ejecutan
-    flood = w("m2/flood.kilo", 'test fn inunda() {\n    while true {\n        print("' + "x" * 120 + '")\n    }\n}\n\ntest fn despues() { assert(true) }\n')
+    flood = w("m2/flood.tnax", 'test fn inunda() {\n    while true {\n        print("' + "x" * 120 + '")\n    }\n}\n\ntest fn despues() { assert(true) }\n')
     t0 = time.time()
-    r = subprocess.run(["bash", "-c", "ulimit -v 1500000; exec \"$@\"", "_", *KILO, "test", flood], capture_output=True, timeout=120)
+    r = subprocess.run(["bash", "-c", "ulimit -v 1500000; exec \"$@\"", "_", *TENAXO, "test", flood], capture_output=True, timeout=120)
     o = r.stdout.decode()
     check("h8f1/M2-flood-falla-solo-ese", r.returncode == 1 and "FALLO   inunda" in o and "inundó la salida" in o and "ok      despues" in o
           and o.rstrip().endswith("1 pasados, 1 fallados") and b"Traceback" not in r.stderr and b"MemoryError" not in r.stderr, o[:300] + r.stderr.decode()[:300])
     check("h8f1/M2-flood-rapido", time.time() - t0 < 60, f"{time.time() - t0:.1f}s")
     check("h8f1/M2-salida-truncada-marcada", "salida truncada en stdout" in o and o.count("| xxx") == 10, o[-400:])
-    big = w("m2/big.kilo", 'use io\ntest fn pasa(ctx: Ctx) {\n    var i = 0\n    while i < 30000 {\n        match write_line(ctx, "' + "y" * 100 + '") { Ok(n) => { } Err(e) => { } }\n        i = i + 1\n    }\n}\n'
+    big = w("m2/big.tnax", 'use io\ntest fn pasa(ctx: Ctx) {\n    var i = 0\n    while i < 30000 {\n        match write_line(ctx, "' + "y" * 100 + '") { Ok(n) => { } Err(e) => { } }\n        i = i + 1\n    }\n}\n'
              'test fn falla_tras_mucho_stderr(ctx: Ctx) {\n    var i = 0\n    while i < 30000 {\n        match write_err(ctx, "' + "e" * 100 + '\\n") { Ok(n) => { } Err(e) => { } }\n        i = i + 1\n    }\n    assert_eq(1, 2)\n}\n'
              'test fn final() { assert(true) }\n')
     r = run(["test", big, "--allow", "write", "--allow", "stderr"], timeout=120)
     o = r.stdout.decode()
     check("h8f1/M2-3MB-pasa-y-el-registro-del-assert-sobrevive", r.returncode == 1 and "ok      pasa" in o and f"{big}:" in o and "assert_eq(1, 2): izquierda: 1  derecha: 2" in o
           and "ok      final" in o and "2 pasados, 1 fallados" in o and "salida truncada en stderr" in o, o[:600])
-    ctl = w("m2/ctl.kilo", 'use io\ntest fn t(ctx: Ctx) {\n    match write_line(ctx, "uno\\rdos") { Ok(n) => { } Err(e) => { } }\n    assert(false)\n}\n')
+    ctl = w("m2/ctl.tnax", 'use io\ntest fn t(ctx: Ctx) {\n    match write_line(ctx, "uno\\rdos") { Ok(n) => { } Err(e) => { } }\n    assert(false)\n}\n')
     r = run(["test", ctl, "--allow", "write"])
     check("h8f1/o4-controles-escapados", b"\r" not in r.stdout and b"\\x0d" in r.stdout, repr(r.stdout))
     # ---- M3: el coste del camino de error no depende del tamaño de los nombres
     a, b = "a" * 20000, "b" * 20000
-    two = w("m3/two.kilo", f"fn {a}() -> Int {{ return 1 }}\nfn main() {{\n    print({b}())\n}}\n")
+    two = w("m3/two.tnax", f"fn {a}() -> Int {{ return 1 }}\nfn main() {{\n    print({b}())\n}}\n")
     t0 = time.time()
     r = run(["check", two, "--json"], timeout=120)
     check("h8f1/M3-dos-nombres-de-20000", time.time() - t0 < 5 and b"K043" in r.stdout, f"{time.time() - t0:.1f}s")
     longs = "".join(f"fn {chr(97 + i % 26) * 600}{i}() -> Int {{ return {i} }}\n" for i in range(700))
-    lg = w("m3/long.kilo", longs + "fn main() {\n    print(" + "z" * 600 + "99())\n}\n")
+    lg = w("m3/long.tnax", longs + "fn main() {\n    print(" + "z" * 600 + "99())\n}\n")
     t0 = time.time()
     r = run(["check", lg, "--json"], timeout=120)
     check("h8f1/M3-700-funciones-de-600-car", time.time() - t0 < 10 and b"K043" in r.stdout, f"{time.time() - t0:.1f}s")
     sys.path.insert(0, ROOT)
     import importlib
-    kmod = importlib.import_module("kilo")
+    kmod = importlib.import_module("tenaxo")
     rnd = random.Random(5)
 
-    def ref(x, y, cap):          # OSA completa (la versión anterior de kilo.py)
+    def ref(x, y, cap):          # OSA completa (la versión anterior de tenaxo.py)
         if abs(len(x) - len(y)) > cap:
             return cap + 1
         p2, p1 = None, list(range(len(y) + 1))
@@ -4498,30 +4498,30 @@ def h8_fix1():
             bad_pairs += 1
     check("h8f1/M3-osa-con-banda-igual-a-osa-completa", bad_pairs == 0, str(bad_pairs))
     # ---- m1: el texto del assert es el del autor (sin __mN)
-    w("m1t/m.kilo", "pub fn doble(x: Int) -> Int { return x * 2 }\n")
-    mt = w("m1t/main.kilo", 'import "m.kilo" as u\ntest fn t() {\n    assert_eq(u.doble(3), 7)\n}\ntest fn t2() { assert(u.doble( 1 ) == 3) }\n')
+    w("m1t/m.tnax", "pub fn doble(x: Int) -> Int { return x * 2 }\n")
+    mt = w("m1t/main.tnax", 'import "m.tnax" as u\ntest fn t() {\n    assert_eq(u.doble(3), 7)\n}\ntest fn t2() { assert(u.doble( 1 ) == 3) }\n')
     r = run(["test", mt])
     o = r.stdout.decode()
     check("h8f1/m1-assert-sin-nombres-internos", "__m" not in o and "assert_eq(u.doble(3), 7): izquierda: 6  derecha: 7" in o and "assert(u.doble( 1 ) == 3) falló" in o, o)
     # ---- m5: asert -> assert dentro de un test
-    a5 = w("m5/a.kilo", "test fn t() { asert(true) }\n")
+    a5 = w("m5/a.tnax", "test fn t() { asert(true) }\n")
     j = json.loads(run(["check", a5, "--json"]).stdout)
     check("h8f1/m5-asert", j.get("code") == "K043" and "'assert'" in j.get("hint", ""), str(j))
-    a5 = w("m5/b.kilo", "test fn t() { asert_eq(1, 1) }\n")
+    a5 = w("m5/b.tnax", "test fn t() { asert_eq(1, 1) }\n")
     j = json.loads(run(["check", a5, "--json"]).stdout)
     check("h8f1/m5-asert_eq", j.get("code") == "K043" and "'assert_eq'" in j.get("hint", ""), str(j))
-    a5 = w("m5/c.kilo", "fn f() { asert(true) }\nfn main() { }\n")
+    a5 = w("m5/c.tnax", "fn f() { asert(true) }\nfn main() { }\n")
     j = json.loads(run(["check", a5, "--json"]).stdout)
     check("h8f1/m5-fuera-de-test-no-sugiere-assert", j.get("code") == "K043" and "'assert'" not in j.get("hint", ""), str(j))
-    # ---- m2 / m6 / o1: kilo fmt
+    # ---- m2 / m6 / o1: tenaxo fmt
     src = "fn main() {\nprint( 1 )\n}\n"
-    ro = w("fm/ro.kilo", src)
+    ro = w("fm/ro.tnax", src)
     os.chmod(ro, 0o444)
     r = run(["fmt", ro, "--write"])
     check("h8f1/m2-solo-lectura-no-se-reescribe", r.returncode == 2 and b"solo lectura" in r.stderr and open(ro).read() == src, repr((r.returncode, r.stderr[:120])))
     check("h8f1/m2-solo-lectura-sin-write-si-formatea", run(["fmt", ro]).returncode == 0, "")
     if os.geteuid() == 0:
-        ow = w("fm/own.kilo", src)
+        ow = w("fm/own.tnax", src)
         os.chown(ow, 65534, 65533)
         os.chmod(ow, 0o640)
         r = run(["fmt", ow, "--write"])
@@ -4529,24 +4529,24 @@ def h8_fix1():
         check("h8f1/m2-conserva-propietario-grupo-modo", r.returncode == 0 and (st.st_uid, st.st_gid) == (65534, 65533) and _st.S_IMODE(st.st_mode) == 0o640
               and open(ow).read() == "fn main() {\n    print(1)\n}\n", repr((r.returncode, st.st_uid, st.st_gid, oct(st.st_mode))))
         # un usuario sin privilegios no puede conservar el propietario de un archivo ajeno (0666 de root): se rechaza sin tocar nada
-        pubdir = tempfile.mkdtemp(prefix="kilo-pub-", dir="/tmp")     # fuera de /root: el usuario sin privilegios debe poder leer kilo.py
+        pubdir = tempfile.mkdtemp(prefix="tenaxo-pub-", dir="/tmp")     # fuera de /root: el usuario sin privilegios debe poder leer tenaxo.py
         os.chmod(pubdir, 0o777)
-        shutil.copy(os.path.join(ROOT, "kilo.py"), os.path.join(pubdir, "kilo.py"))
-        os.chmod(os.path.join(pubdir, "kilo.py"), 0o644)
-        aj = os.path.join(pubdir, "ajeno.kilo")
+        shutil.copy(os.path.join(ROOT, "tenaxo.py"), os.path.join(pubdir, "tenaxo.py"))
+        os.chmod(os.path.join(pubdir, "tenaxo.py"), 0o644)
+        aj = os.path.join(pubdir, "ajeno.tnax")
         with open(aj, "w") as fh:
             fh.write(src)
         os.chmod(aj, 0o666)
-        r = subprocess.run(["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", sys.executable, os.path.join(pubdir, "kilo.py"), "fmt", aj, "--write"],
+        r = subprocess.run(["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", sys.executable, os.path.join(pubdir, "tenaxo.py"), "fmt", aj, "--write"],
                            capture_output=True, stdin=subprocess.DEVNULL)
         check("h8f1/m2-no-conservable-se-rechaza", r.returncode == 2 and b"propietario" in r.stderr and open(aj).read() == src and os.stat(aj).st_uid == 0,
               repr((r.returncode, r.stderr[:160])))
         shutil.rmtree(pubdir, ignore_errors=True)
-    long_name = w("fm/" + "x" * 245 + ".kilo", src)
+    long_name = w("fm/" + "x" * 245 + ".tnax", src)
     r = run(["fmt", long_name, "--write"])
     check("h8f1/o1-nombre-de-245-caracteres", r.returncode == 0 and open(long_name).read() == "fn main() {\n    print(1)\n}\n", repr((r.returncode, r.stderr[:100])))
     check("h8f1/o1-sin-temporales", not [f for f in os.listdir(os.path.join(base, "fm")) if f.endswith(".tmp")], "")
-    fifo = os.path.join(base, "fm", "f.kilo")
+    fifo = os.path.join(base, "fm", "f.tnax")
     os.mkfifo(fifo)
     import threading
     stop, opened = [False], [0]
@@ -4569,10 +4569,10 @@ def h8_fix1():
     th.join()
     check("h8f1/m6-fmt-nunca-abre-una-fifo", set(rcs) == {2} and opened[0] == 0, f"{set(rcs)} aperturas del escritor: {opened[0]}")
     check("h8f1/m6-dispositivo", run(["fmt", "/dev/null"]).returncode == 2 and run(["fmt", "/dev/null", "--check"]).returncode == 2, "")
-    lk = os.path.join(base, "fm", "l.kilo")
+    lk = os.path.join(base, "fm", "l.tnax")
     os.symlink(ro, lk)
     check("h8f1/m6-fmt-sigue-un-enlace-sin-write", run(["fmt", lk]).stdout == b"fn main() {\n    print(1)\n}\n" and run(["fmt", lk, "--write"]).returncode == 2, "")
-    r = run(["test", os.path.join(ROOT, "ejemplos", "pruebas.kilo"), "--filter=zzz"])
+    r = run(["test", os.path.join(ROOT, "ejemplos", "pruebas.tnax"), "--filter=zzz"])
     check("h8f1/o3-filtro-sin-coincidencias-avisa", r.returncode == 0 and r.stdout == b"0 pasados, 0 fallados\n" and b"ningun" not in r.stderr.lower().replace("ningún".encode(), b"ningun")[:0]
           and "ningún test contiene 'zzz'".encode() in r.stderr, repr(r.stderr))
     h8_readme()
@@ -4595,50 +4595,50 @@ def h8_fix2():
             fh.write(text)
         return pth
     # ---------------------------------------------------------------- n1
-    rapido = os.path.join(T, "fix2_panico_rapido.kilo")
+    rapido = os.path.join(T, "fix2_panico_rapido.tnax")
     r = run(["test", rapido, "--allow", "stderr"], timeout=120)
-    exp = ("  PÁNICO  sin_salto\n          kilo: error en línea 15: división por cero\n"
-           "  PÁNICO  progreso\n          kilo: error en línea 24: división por cero\n"
-           "  PÁNICO  falsifica\n          kilo: error en línea 31: división por cero\n"
+    exp = ("  PÁNICO  sin_salto\n          tenaxo: error en línea 15: división por cero\n"
+           "  PÁNICO  progreso\n          tenaxo: error en línea 24: división por cero\n"
+           "  PÁNICO  falsifica\n          tenaxo: error en línea 31: división por cero\n"
            "  ok      final\n1 pasados, 3 fallados\n")
     check("h8f2/n1-panico-tras-stderr-sin-salto-ni-progreso-ni-falsificacion", r.returncode == 1 and r.stdout.decode() == exp, r.stdout.decode()[:700])
-    grande = os.path.join(T, "fix2_panico_grande.kilo")
+    grande = os.path.join(T, "fix2_panico_grande.tnax")
     r = run(["test", grande, "--allow", "stderr"], timeout=300)
     o = r.stdout.decode()
     check("h8f2/n1-pila-y-memoria-tras-stderr-sin-salto",
-          "  PÁNICO  pila_tras_stderr\n          kilo: error: desbordamiento de pila (recursión demasiado profunda)\n" in o
-          and "  PÁNICO  memoria_tras_stderr\n          kilo: error: memoria agotada (límite de Kilo)\n" in o and "qqqq" not in o and "mmmm" not in o, o[:900])
+          "  PÁNICO  pila_tras_stderr\n          tenaxo: error: desbordamiento de pila (recursión demasiado profunda)\n" in o
+          and "  PÁNICO  memoria_tras_stderr\n          tenaxo: error: memoria agotada (límite de Tenaxo)\n" in o and "qqqq" not in o and "mmmm" not in o, o[:900])
     check("h8f2/n1-salida-truncada-por-el-tope",
-          _re.search(r"PÁNICO  truncado_tras_3mib\n          kilo: error en línea \d+: división por cero\n          \(salida truncada en stderr: 31\d{5} bytes escritos", o)
+          _re.search(r"PÁNICO  truncado_tras_3mib\n          tenaxo: error en línea \d+: división por cero\n          \(salida truncada en stderr: 31\d{5} bytes escritos", o)
           and _re.search(r"FALLO   truncado_assert\n          " + _re.escape(grande) + r":\d+: assert_eq\(1, 2\): izquierda: 1  derecha: 2\n          \(salida truncada en stderr", o)
           and "wwww" not in o, o[-700:])
-    r = subprocess.run(["sh", "-c", 'exec "$@" 2>&-', "_", *KILO, "test", grande, "--allow", "stderr", "--filter=memoria"], capture_output=True, timeout=120)
-    check("h8f2/n1-con-stderr-del-invocador-cerrado", b"kilo: error: memoria agotada (l" in r.stdout and r.stdout.endswith(b"0 pasados, 1 fallados\n"), repr(r.stdout[-300:]))
+    r = subprocess.run(["sh", "-c", 'exec "$@" 2>&-', "_", *TENAXO, "test", grande, "--allow", "stderr", "--filter=memoria"], capture_output=True, timeout=120)
+    check("h8f2/n1-con-stderr-del-invocador-cerrado", b"tenaxo: error: memoria agotada (l" in r.stdout and r.stdout.endswith(b"0 pasados, 1 fallados\n"), repr(r.stdout[-300:]))
     r = run(["test", grande, "--allow", "stderr", "--sanitize", "--filter=pila"], timeout=300)
     check("h8f2/n1-pila-con-sanitize", b"desbordamiento de pila (recursi" in r.stdout and b"qqqq" not in r.stdout, r.stdout.decode()[:300])
     try:
         # el canal en sí: un «binario» que cierra su stderr, escribe basura sin salto de línea y falla; el diagnóstico solo viene del canal
-        spec = importlib.util.spec_from_file_location("kilo_h8f2", KILO[1])
+        spec = importlib.util.spec_from_file_location("tenaxo_h8f2", TENAXO[1])
         km = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(km)
-        script = ('exec 2>&-; printf "kilo: error en línea 9: mensaje del runtime\\n" >&"$KILO_TEST_CHAN"; exit 70')
+        script = ('exec 2>&-; printf "tenaxo: error en línea 9: mensaje del runtime\\n" >&"$TENAXO_TEST_CHAN"; exit 70')
         rc, out_b, err_b, info = km.run_capped(["bash", "-c", script], dict(os.environ), chan=True)
-        check("h8f2/n1-canal-con-stderr-cerrado", rc == 70 and err_b == b"" and info["chan"] == "kilo: error en línea 9: mensaje del runtime\n".encode(), repr((rc, err_b, info)))
-        script = ('printf "kilo: error en línea 1: FALSO\\n" >&2; test "$KILO_TEST_CHAN" -ge 10 || exit 3; head -c 200000 /dev/zero >&"$KILO_TEST_CHAN"; exit 70')
+        check("h8f2/n1-canal-con-stderr-cerrado", rc == 70 and err_b == b"" and info["chan"] == "tenaxo: error en línea 9: mensaje del runtime\n".encode(), repr((rc, err_b, info)))
+        script = ('printf "tenaxo: error en línea 1: FALSO\\n" >&2; test "$TENAXO_TEST_CHAN" -ge 10 || exit 3; head -c 200000 /dev/zero >&"$TENAXO_TEST_CHAN"; exit 70')
         rc, out_b, err_b, info = km.run_capped(["bash", "-c", script], dict(os.environ), chan=True)
         check("h8f2/n1-canal-acotado-y-fd-alto", rc == 70 and len(info["chan"]) == km.TEST_CHAN_CAP and b"FALSO" not in info["chan"] and b"FALSO" in err_b, repr((rc, len(info["chan"]))))
-        rc, out_b, err_b, info = km.run_capped(["bash", "-c", "echo $KILO_TEST_CHAN; exit 0"], dict(os.environ))
+        rc, out_b, err_b, info = km.run_capped(["bash", "-c", "echo $TENAXO_TEST_CHAN; exit 0"], dict(os.environ))
         check("h8f2/n1-run_capped-sin-canal-como-antes", rc == 0 and out_b == b"\n" and "chan" not in info, repr((rc, out_b, info)))
-        # el C: solo los binarios de `kilo test` llevan el canal; run/build/c no cambian
-        tf = w("c/t.kilo", "fn main() { print(1) }\ntest fn t() { assert(1 == 1) }\n")
+        # el C: solo los binarios de `tenaxo test` llevan el canal; run/build/c no cambian
+        tf = w("c/t.tnax", "fn main() { print(1) }\ntest fn t() { assert(1 == 1) }\n")
         csrc = run(["c", tf]).stdout.decode()
-        check("h8f2/n1-el-C-de-run-build-no-lleva-canal", "k_chan" not in csrc and "KILO_TEST_CHAN" not in csrc and "k_write_raw" not in csrc, "")
+        check("h8f2/n1-el-C-de-run-build-no-lleva-canal", "k_chan" not in csrc and "TENAXO_TEST_CHAN" not in csrc and "k_write_raw" not in csrc, "")
         prog = km.compile_src(open(tf, "rb").read(), tf, tests="run")
-        check("h8f2/n1-el-C-de-test-si-lo-lleva", "k_chan_init();" in prog and "KILO_TEST_CHAN" in prog and prog.count("k_write_raw(k_chan") == 1, "")
+        check("h8f2/n1-el-C-de-test-si-lo-lleva", "k_chan_init();" in prog and "TENAXO_TEST_CHAN" in prog and prog.count("k_write_raw(k_chan") == 1, "")
         check("h8f2/n1-solo-cambia-k_write_all", km.PRELUDE_TESTRUN.replace(km._KWA_NEW, km._KWA_OLD) == km.PRELUDE, "")
     except Exception as e_:       # una versión sin canal (anterior a fix2) no tiene run_capped(chan=...) ni PRELUDE_TESTRUN
         check("h8f2/n1-canal-del-runtime", False, repr(e_))
-    forja = w("forja.kilo", 'use io\n\ntest fn forja(ctx: Ctx) {\n    match write_file(ctx, "10", "kilo: error en línea 1: FORJADO\\n") {\n        Ok(n) => { assert_eq(1, 2) }\n        Err(e) => { assert_eq(e, "x") }\n    }\n}\n')
+    forja = w("forja.tnax", 'use io\n\ntest fn forja(ctx: Ctx) {\n    match write_file(ctx, "10", "tenaxo: error en línea 1: FORJADO\\n") {\n        Ok(n) => { assert_eq(1, 2) }\n        Err(e) => { assert_eq(e, "x") }\n    }\n}\n')
     for cap in ("/proc/self/fd", "/dev/fd"):
         r = run(["test", forja, "--allow", "write:" + cap])
         check(f"h8f2/n1-un-test-no-puede-escribir-en-el-canal-via-{cap.replace('/', '_')}", b"K092: enlace simb" in r.stdout and b"FORJADO" not in r.stdout, r.stdout.decode()[:300])
@@ -4646,17 +4646,17 @@ def h8_fix2():
     src = "fn main() {\nprint( 1 )\n}\n"
     good = "fn main() {\n    print(1)\n}\n"
     if os.geteuid() == 0 and shutil.which("setpriv"):
-        pub = tempfile.mkdtemp(prefix="kilo-fix2-", dir="/tmp")      # fuera de /root: el usuario sin privilegios debe poder atravesarlo
+        pub = tempfile.mkdtemp(prefix="tenaxo-fix2-", dir="/tmp")      # fuera de /root: el usuario sin privilegios debe poder atravesarlo
         try:
             os.chmod(pub, 0o755)
-            shutil.copy(KILO[1], os.path.join(pub, "kilo.py"))
-            os.chmod(os.path.join(pub, "kilo.py"), 0o644)
+            shutil.copy(TENAXO[1], os.path.join(pub, "tenaxo.py"))
+            os.chmod(os.path.join(pub, "tenaxo.py"), 0o644)
             uid = 65534
 
             def mk(name, mode, owner):
                 d = os.path.join(pub, name)
                 os.mkdir(d)
-                f = os.path.join(d, "f.kilo")
+                f = os.path.join(d, "f.tnax")
                 with open(f, "w") as fh:
                     fh.write(src)
                 os.chmod(f, 0o644)
@@ -4667,7 +4667,7 @@ def h8_fix2():
                 return d, f
 
             def nob(*args):
-                return subprocess.run(["setpriv", f"--reuid={uid}", f"--regid={uid}", "--clear-groups", sys.executable, os.path.join(pub, "kilo.py"), *args],
+                return subprocess.run(["setpriv", f"--reuid={uid}", f"--regid={uid}", "--clear-groups", sys.executable, os.path.join(pub, "tenaxo.py"), *args],
                                       capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
             d, f = mk("solopaso", 0o711, False)           # root, 0711: solo paso
             check("h8f2/n2-check-en-carpeta-0711", nob("check", f).returncode == 0, "")
@@ -4681,32 +4681,32 @@ def h8_fix2():
             os.chown(f, uid, uid)
             r = nob("fmt", f, "--write")
             check("h8f2/n2-write-sin-permiso-en-la-carpeta", r.returncode == 2 and b"permiso de escritura en la carpeta" in r.stderr and open(f).read() == src
-                  and os.listdir(d) == ["f.kilo"], repr((r.returncode, r.stderr[:200], os.listdir(d))))
+                  and os.listdir(d) == ["f.tnax"], repr((r.returncode, r.stderr[:200], os.listdir(d))))
             check("h8f2/n2-ese-mismo-check-y-sin-write-van", nob("fmt", f).returncode == 0 and nob("fmt", f, "--check").returncode == 1, "")
             d, f = mk("propio_wx", 0o300, True)           # del usuario, wx sin r: se puede crear y renombrar, no listar
             r = nob("fmt", f, "--write")
             os.chmod(d, 0o700)
-            check("h8f2/n2-write-en-carpeta-wx-sin-r", r.returncode == 0 and open(f).read() == good and sorted(os.listdir(d)) == ["f.kilo"], repr((r.returncode, r.stderr[:200], os.listdir(d))))
+            check("h8f2/n2-write-en-carpeta-wx-sin-r", r.returncode == 0 and open(f).read() == good and sorted(os.listdir(d)) == ["f.tnax"], repr((r.returncode, r.stderr[:200], os.listdir(d))))
             d, f = mk("propio_rwx", 0o755, True)
             r = nob("fmt", f, "--write")
-            check("h8f2/n2-write-normal-sigue-funcionando", r.returncode == 0 and open(f).read() == good and os.listdir(d) == ["f.kilo"], repr((r.returncode, r.stderr[:200])))
+            check("h8f2/n2-write-normal-sigue-funcionando", r.returncode == 0 and open(f).read() == good and os.listdir(d) == ["f.tnax"], repr((r.returncode, r.stderr[:200])))
         finally:
             shutil.rmtree(pub, ignore_errors=True)
     else:
         print("  (n2 omitido: hace falta ser root con setpriv para ejecutar como otro usuario)")
-    # ---------------------------------------------------------------- n3: cada bloque ```kilo del README se puede pegar y comprobar
+    # ---------------------------------------------------------------- n3: cada bloque ```tenaxo del README se puede pegar y comprobar
     text = open(os.path.join(ROOT, "README.es.md"), encoding="utf-8").read()
-    blocks = _re.findall(r"```kilo\n(.*?)```", text, _re.S)
-    check("h8f2/n3-hay-bloques-kilo", len(blocks) >= 4, str(len(blocks)))
+    blocks = _re.findall(r"```tenaxo\n(.*?)```", text, _re.S)
+    check("h8f2/n3-hay-bloques-tenaxo", len(blocks) >= 4, str(len(blocks)))
     for i, b in enumerate(blocks):
         d = os.path.join(base, f"readme{i}")
         os.makedirs(d)
-        parts = _re.split(r"(?m)^// (\S+\.kilo)\n", b)
-        if len(parts) > 1:             # varios archivos en un bloque: `// util.kilo` y `// main.kilo`
+        parts = _re.split(r"(?m)^// (\S+\.tnax)\n", b)
+        if len(parts) > 1:             # varios archivos en un bloque: `// util.tnax` y `// main.tnax`
             files = {parts[j]: parts[j + 1] for j in range(1, len(parts), 2)}
-            mainf = "main.kilo" if "main.kilo" in files else list(files)[-1]
+            mainf = "main.tnax" if "main.tnax" in files else list(files)[-1]
         else:
-            files, mainf = {"x.kilo": b}, "x.kilo"
+            files, mainf = {"x.tnax": b}, "x.tnax"
         for nm, body in files.items():
             with open(os.path.join(d, nm), "w") as fh:
                 fh.write(body)
@@ -4714,17 +4714,17 @@ def h8_fix2():
         check(f"h8f2/n3-bloque-{i}-del-README-se-comprueba", r.returncode == 0, (r.stdout + r.stderr).decode()[:200])
     check("h8f2/n3-README-sin-la-frase-falsa-del-ancho", "no reajusta por ancho" not in text and "100 columnas" in text, "")
     long_list = "fn main() {\n    let xs = [" + ", ".join(str(i) for i in range(1, 31)) + "]\n    print(xs)\n}\n"
-    fo = run(["fmt", w("fmt/l.kilo", long_list)]).stdout.decode()
+    fo = run(["fmt", w("fmt/l.tnax", long_list)]).stdout.decode()
     check("h8f2/n3-fmt-si-reajusta-listas-por-ancho", fo.count("\n") > 30 and all(len(x) <= 100 for x in fo.splitlines()), fo[:200])
     check("h8f2/n3-README-datos-de-ejemplo", "funding.csv` y `finanzas.csv` son los CSV" not in text and "los mismos datos" not in
-          open(os.path.join(ROOT, "ejemplos", "funding.kilo"), encoding="utf-8").read(), "")
+          open(os.path.join(ROOT, "ejemplos", "funding.tnax"), encoding="utf-8").read(), "")
     fin = open(os.path.join(ROOT, "ejemplos", "datos", "finanzas.csv")).read()
-    check("h8f2/n3-finanzas.csv-es-el-de-funding.kilo-y-finanzas", fin in open(os.path.join(ROOT, "ejemplos", "funding.kilo")).read().replace("\\n", "\n")
-          and fin in open(os.path.join(ROOT, "ejemplos", "finanzas", "main.kilo")).read().replace("\\n", "\n"), repr(fin))
-    r = run(["run", os.path.join(ROOT, "ejemplos", "cli_args.kilo"), "--allow", "args", "--allow", "write", "--allow", "read:" + os.path.join(ROOT, "ejemplos", "datos"), "--", "funding.csv"])
+    check("h8f2/n3-finanzas.csv-es-el-de-funding.tenaxo-y-finanzas", fin in open(os.path.join(ROOT, "ejemplos", "funding.tnax")).read().replace("\\n", "\n")
+          and fin in open(os.path.join(ROOT, "ejemplos", "finanzas", "main.tnax")).read().replace("\\n", "\n"), repr(fin))
+    r = run(["run", os.path.join(ROOT, "ejemplos", "cli_args.tnax"), "--allow", "args", "--allow", "write", "--allow", "read:" + os.path.join(ROOT, "ejemplos", "datos"), "--", "funding.csv"])
     check("h8f2/n3-funding.csv-tiene-3-activos-con-comentario-y-ETH", b"(3 activos)" in r.stdout and b"ETH" in r.stdout, r.stdout.decode()[:200])
     tmpb = os.path.join(base, "fund")
-    run(["build", os.path.join(ROOT, "ejemplos", "funding.kilo"), "-o", tmpb])
+    run(["build", os.path.join(ROOT, "ejemplos", "funding.tnax"), "-o", tmpb])
     kb = _re.search(r"binario nativo \(~(\d+) KB\)", text)
     check("h8f2/n3-README-tamano-del-binario", kb and abs(os.path.getsize(tmpb) / 1024 - int(kb.group(1))) <= 0.2 * int(kb.group(1)), f"{kb and kb.group(1)} KB frente a {os.path.getsize(tmpb) / 1024:.1f} KB")
     # ---------------------------------------------------------------- o1: sugerencias deterministas aunque se agote el tope de celdas
@@ -4736,44 +4736,44 @@ def h8_fix2():
         names.add(pre + "".join(rnd.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(4)))
     names.discard(typo)
     body = "".join(f"fn {n}() {{ }}\n" for n in sorted(names))
-    sug = w("sug/s24.kilo", body + f"fn main() {{\n    {typo}()\n}}\n")
+    sug = w("sug/s24.tnax", body + f"fn main() {{\n    {typo}()\n}}\n")
     outs = []
     for seed in ("1", "2", "5"):
         env = dict(os.environ, PYTHONHASHSEED=seed)
-        outs.append(subprocess.run(KILO + ["check", sug], capture_output=True, env=env, timeout=120).stderr)
+        outs.append(subprocess.run(TENAXO + ["check", sug], capture_output=True, env=env, timeout=120).stderr)
     check("h8f2/o1-sugerencias-iguales-con-cualquier-PYTHONHASHSEED", len(set(outs)) == 1 and b"quisiste decir" in outs[0], repr([o[-160:] for o in outs]))
     # ---------------------------------------------------------------- o2: un identificador enorme no se repite entero en el mensaje (sin módulos)
     big = "x" * 490000
     for kind, code, srcx in (("var", "K020", f"fn main() {{\n    print({big})\n}}\n"), ("fn", "K043", f"fn main() {{\n    print({big}(1))\n}}\n")):
-        pth = w(f"big/{kind}.kilo", srcx)
+        pth = w(f"big/{kind}.tnax", srcx)
         r = run(["check", pth])
         e = r.stderr.decode()
         check(f"h8f2/o2-{kind}-mensaje-corto-con-ubicacion", r.returncode == 1 and len(e) < 2600 and e.startswith(f"{pth}:2:11: error {code}:") and "…" in e, e[:200] + f" [{len(e)}]")
         j = json.loads(run(["check", pth, "--json"]).stdout)
         check(f"h8f2/o2-{kind}-json", j["code"] == code and j["line"] == 2 and j["col"] == 11 and len(j["message"]) + len(j["hint"]) < 2600, str(j)[:200])
     mid = "y" * 900
-    j = json.loads(run(["check", w("big/mid.kilo", f"fn main() {{\n    print({mid})\n}}\n"), "--json"]).stdout)
+    j = json.loads(run(["check", w("big/mid.tnax", f"fn main() {{\n    print({mid})\n}}\n"), "--json"]).stdout)
     check("h8f2/o2-un-nombre-de-900-caracteres-se-cita-entero", mid in j["message"] and "…" not in j["message"], j["message"][:200])
 
 
 def h8_readme():
-    """m3/m4: cada línea `./kilo.py ...` de los bloques ```sh del README se ejecuta (en una copia del repositorio, para que build y
+    """m3/m4: cada línea `./tenaxo.py ...` de los bloques ```sh del README se ejecuta (en una copia del repositorio, para que build y
     --write no toquen nada) con código 0, y lo que su comentario entre «» promete aparece en la salida."""
     import re as _re
     tmp = os.path.join(_TMP_ROOT, "h8readme")
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
-    shutil.copy(os.path.join(ROOT, "kilo.py"), tmp)
+    shutil.copy(os.path.join(ROOT, "tenaxo.py"), tmp)
     shutil.copytree(os.path.join(ROOT, "ejemplos"), os.path.join(tmp, "ejemplos"))
     text = open(os.path.join(ROOT, "README.es.md"), encoding="utf-8").read()
     blocks = _re.findall(r"```sh\n(.*?)```", text, _re.S)
-    cmds = [ln for b in blocks for ln in b.splitlines() if ln.startswith(("./kilo.py ", "mkdir -p /tmp/kilo-salida"))]
+    cmds = [ln for b in blocks for ln in b.splitlines() if ln.startswith(("./tenaxo.py ", "mkdir -p /tmp/tenaxo-salida"))]
     check("h8readme/hay-comandos", len(cmds) >= 14, str(len(cmds)))
-    shutil.rmtree("/tmp/kilo-salida", ignore_errors=True)
+    shutil.rmtree("/tmp/tenaxo-salida", ignore_errors=True)
     for ln in cmds:
         cmd, _, com = ln.partition("   #") if "   #" in ln else ln.partition(" #")
         env = dict(os.environ)
-        r = subprocess.run(["bash", "-c", cmd.replace("./kilo.py", sys.executable + " ./kilo.py", 1) if cmd.startswith("./kilo.py") else cmd],
+        r = subprocess.run(["bash", "-c", cmd.replace("./tenaxo.py", sys.executable + " ./tenaxo.py", 1) if cmd.startswith("./tenaxo.py") else cmd],
                            cwd=tmp, capture_output=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
         out = (r.stdout + r.stderr).decode("utf-8", "replace")
         want = _re.findall(r"«([^»]+)»", com)
@@ -4782,11 +4782,11 @@ def h8_readme():
         check(f"h8readme/{cmd[:70]}", r.returncode == 0 and not miss and b"Traceback" not in r.stderr, repr((r.returncode, miss, out[:200])))
     for f in ("funding.csv", "finanzas.csv", "cartera.csv"):
         check(f"h8readme/datos/{f}", os.path.isfile(os.path.join(ROOT, "ejemplos", "datos", f)), "")
-    shutil.rmtree("/tmp/kilo-salida", ignore_errors=True)
+    shutil.rmtree("/tmp/tenaxo-salida", ignore_errors=True)
 
 
 # ---------------------------------------------------------------- auditoría global r1 (B1, B2, M1–M4, m1–m7, o1–o6)
-# Cada sección falla con la versión auditada (md5 447fbb1b…): KILO_TEST_TARGET=/ruta/kilo.py python3 tests/run_tests.py --only g1_...
+# Cada sección falla con la versión auditada (md5 447fbb1b…): TENAXO_TEST_TARGET=/ruta/tenaxo.py python3 tests/run_tests.py --only g1_...
 G1_ENVFAIL = 69
 
 
@@ -4811,7 +4811,7 @@ def _g1_notrace(r):
 
 
 def _g1_temps(d):
-    return sorted(x for x in os.listdir(d) if x.startswith("kilo-"))
+    return sorted(x for x in os.listdir(d) if x.startswith("tenaxo-"))
 
 
 def _g1_json(b):
@@ -4845,20 +4845,20 @@ def g1_const():
             ("print(-9223372036854775808, -(-9223372036854775807), - - -5, -(0))", 0, "-9223372036854775808 9223372036854775807 -5 0\n", ""),
             ("print(-(-170141183460469231731687303.715884105727))", 0, "170141183460469231731687303.715884105727\n", ""),
             ('print("abc"[-(-1)..3])', 0, "bc\n", "")]):
-        p = _g1_write(f"{d}/m{i}.kilo", "fn main() {\n    " + src + "\n}\n")
+        p = _g1_write(f"{d}/m{i}.tnax", "fn main() {\n    " + src + "\n}\n")
         r = run(["run", p])
         check(f"g1/B1/{src[:50]}", r.returncode == rc and r.stdout.decode() == out and err in r.stderr.decode(), repr((r.returncode, r.stdout, r.stderr[:200])))
         r = run(["fmt", p])
         check(f"g1/B1/fmt/{src[:50]}", r.returncode == 0, repr(r.stderr[:200]))
     for args in (["20261", "1500"], ["20262", "300", "--sanitize"]):
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "fuzz_const.py"), *args, "--kilo", KILO[1]], capture_output=True)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "fuzz_const.py"), *args, "--tenaxo", TENAXO[1]], capture_output=True)
         check(f"g1/B1/diferencial {' '.join(args)}", r.returncode == 0, r.stdout.decode()[-1500:])
 
 
 def g1_pure():
     """M1: la rejilla de pureza y los dos programas de la auditoría."""
     d = _g1_dir("g1pure")
-    p = _g1_write(f"{d}/p.kilo", """fn grita(x: Int) -> Int {
+    p = _g1_write(f"{d}/p.tnax", """fn grita(x: Int) -> Int {
     print("EFECTO", x)
     return x
 }
@@ -4871,10 +4871,10 @@ fn main() { print(pura(grita)) }
     check("g1/M1/auditoría", r.returncode == 1 and b'"K046"' in r.stdout, repr((r.returncode, r.stdout, r.stderr)))
     # las dos formas de un tipo comparten representación: su texto no depende de cuál apareció antes
     a = 'fn f(g: fn(Int) -> Int) -> Int { return g(1) }\npure fn h(g: pure fn(Int) -> Int) -> Int { return g(1) }\n'
-    p = _g1_write(f"{d}/t.kilo", a + "fn main() {\n    print(h)\n    print(f)\n}\n")
+    p = _g1_write(f"{d}/t.tnax", a + "fn main() {\n    print(h)\n    print(f)\n}\n")
     r = run(["run", p])
     check("g1/M1/texto de un tipo función", r.stdout == b"fn(fn(Int) -> Int) -> Int\n" * 2, repr((r.returncode, r.stdout, r.stderr)))
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "pure_grid.py"), "--kilo", KILO[1]], capture_output=True)
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "pure_grid.py"), "--tenaxo", TENAXO[1]], capture_output=True)
     check("g1/M1/rejilla", r.returncode == 0, r.stdout.decode()[-3000:] + r.stderr.decode()[-500:])
 
 
@@ -4890,19 +4890,19 @@ def g1_names():
     calls = " + ".join(f"{n}(0)" for n in names)
     gen = "fn id[T](x: T) -> T { return x }\n"
     val = sum(range(len(names)))
-    p = _g1_write(f"{d}/a.kilo", ids + gen + f"struct Campos {{ {fields} }}\nfn total() -> Int {{ return {calls} }}\n"
+    p = _g1_write(f"{d}/a.tnax", ids + gen + f"struct Campos {{ {fields} }}\nfn total() -> Int {{ return {calls} }}\n"
                   "test fn a() { assert_eq(total(), " + str(val) + ") }\ntest fn b() { assert_eq(test_1(2), 3) }\ntest fn test_0() { assert(true) }\n"
                   "test fn main() { assert(true) }\n"
                   f"fn main() {{\n    let s = Campos {{ {lits} }}\n    let g = [test_0, fa_main, k_init]\n    let l = fn(q: Int) -> Int {{ return q + s.k_env }}\n"
                   "    print(total(), id(map([1], g[1])), l(1), id(s.b))\n}\n")
     r = run(["test", p], timeout=120)
-    check("g1/M2/kilo test", r.returncode == 0 and b"4 pasados, 0 fallados" in r.stdout, repr((r.returncode, r.stdout, r.stderr)))
+    check("g1/M2/tenaxo test", r.returncode == 0 and b"4 pasados, 0 fallados" in r.stdout, repr((r.returncode, r.stdout, r.stderr)))
     r = run(["run", p], timeout=120)
     want = f"{val} [{1 + names.index('fa_main')}] {1 + names.index('k_env')} {names.index('b')}\n"
-    check("g1/M2/kilo run", r.returncode == 0 and r.stdout.decode() == want, repr((r.returncode, r.stdout, want, r.stderr)))
+    check("g1/M2/tenaxo run", r.returncode == 0 and r.stdout.decode() == want, repr((r.returncode, r.stdout, want, r.stderr)))
     # los mismos nombres como variables, parámetros y capturas
     body = "".join(f"    let {n} = p{i} + 1\n" for i, n in enumerate(names))
-    p = _g1_write(f"{d}/b.kilo", "fn t(" + ", ".join(f"p{i}: Int" for i in range(len(names))) + ") -> Int {\n" + body
+    p = _g1_write(f"{d}/b.tnax", "fn t(" + ", ".join(f"p{i}: Int" for i in range(len(names))) + ") -> Int {\n" + body
                   + f"    let suma = fn() -> Int {{ return {' + '.join(names)} }}\n    return suma()\n}}\n"
                   + "".join(f"fn u{i}({n}: Text) -> Text {{ return {n} + \"x\" }}\n" for i, n in enumerate(names))
                   + "fn main() { print(t(" + ", ".join(["1"] * len(names)) + "), u0(\"a\")) }\n")
@@ -4925,7 +4925,7 @@ def g1_dos():
     big = {"Int": 17, "Text": 15, "Maybe": 15}      # último nivel que cabe en 1 MiB por valor
     for kind in ("Int", "Text", "Maybe", "List", "fn", "enum"):
         for n in (12, 18, 22, 40):
-            p = _g1_write(f"{d}/{kind}{n}.kilo", dag(kind, n))
+            p = _g1_write(f"{d}/{kind}{n}.tnax", dag(kind, n))
             try:
                 r = run(["run", p], timeout=60)
             except subprocess.TimeoutExpired:
@@ -4934,7 +4934,7 @@ def g1_dos():
             ok_ = (r.returncode == 1 and b"error K036" in r.stderr if n > big.get(kind, 99) else r.returncode == 0 and r.stdout == b"1\n")
             check(f"g1/M3/DAG {kind} {n}", ok_ and _g1_notrace(r), repr((r.returncode, r.stdout, r.stderr[:300])))
     s0 = "\n    let s0 = S0 { x: 3 }\n"
-    p = _g1_write(f"{d}/uso.kilo", dag("Int", 10).replace("print(1)", s0 + "".join(f"    let s{i} = S{i} {{ a: s{i - 1}, b: s{i - 1} }}\n" for i in range(1, 11))
+    p = _g1_write(f"{d}/uso.tnax", dag("Int", 10).replace("print(1)", s0 + "".join(f"    let s{i} = S{i} {{ a: s{i - 1}, b: s{i - 1} }}\n" for i in range(1, 11))
                                                           + "    print(s10.a.b.a.b.a.b.a.b.a.b.x, len(text(s10)))\n"))
     r = run(["run", p, "--sanitize"], timeout=120)
     want = 5
@@ -4952,7 +4952,7 @@ def g1_dos():
              "Result y while con and × 1500": g + m + "var n = 0\n" + "".join(f"let r{i} = g()\n" for i in range(1500))
              + "".join(f"while n < 0 and n > {i} {{ n = n + 1 }}\n" for i in range(1500)) + read(1500) + "}\n"}
     for name, src in cases.items():
-        p = _g1_write(f"{d}/c.kilo", src)
+        p = _g1_write(f"{d}/c.tnax", src)
         t0 = os.times()
         try:
             r = run(["check", p], timeout=120)
@@ -4961,7 +4961,7 @@ def g1_dos():
         except subprocess.TimeoutExpired:
             check(f"g1/m3/{name}", False, "no terminó en 120 s")
     # llamada directa + map: la lambda no está exenta (§3 d); la versión auditada la aceptaba
-    p = _g1_write(f"{d}/directa.kilo", 'use io\nfn main(ctx: Ctx) {\n    let f = fn(r: Result[Int]) -> Bool { return true }\n    let rs = [write_line(ctx, "a")]\n'
+    p = _g1_write(f"{d}/directa.tnax", 'use io\nfn main(ctx: Ctx) {\n    let f = fn(r: Result[Int]) -> Bool { return true }\n    let rs = [write_line(ctx, "a")]\n'
                   '    let n = filter(rs, f)\n    let b = f(write_line(ctx, "b"))\n}\n')
     r = run(["check", p])
     check("g1/m3/lambda llamada y pasada a filter", r.returncode == 1 and b"K055" in r.stderr, repr((r.returncode, r.stderr)))
@@ -4985,7 +4985,7 @@ def g1_gcc_input():
             pwn = os.path.join(d, b"PWNED")
             base = d if where == "archivo" else os.path.join(d, nm)
             os.makedirs(base, exist_ok=True)
-            rel = nm + b".kilo" if where == "archivo" else os.path.join(nm, b"app.kilo")
+            rel = nm + b".tnax" if where == "archivo" else os.path.join(nm, b"app.tnax")
             _g1_write(os.path.join(d, rel), src)
             # el archivo que gcc leería como @archivo de opciones, y el «envoltorio» que ejecutaría
             bait = rel[1:-5]
@@ -4997,7 +4997,7 @@ def g1_gcc_input():
             _g1_write(os.path.join(d, b"w.sh"), b'#!/bin/sh\necho x > "' + pwn.replace(b"$", b"\\$") + b'"\nexec "$@"\n', 0o755)
             for cmd in ("run", "build", "c", "test"):
                 before = set(os.listdir(d))
-                r = subprocess.run([*KILO, cmd, rel], cwd=d, capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+                r = subprocess.run([*TENAXO, cmd, rel], cwd=d, capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
                 exe = os.path.join(d, rel[:-5])
                 good = {"run": r.stdout == b"ok\n", "build": r.stdout.startswith(b"binario: "), "c": b"int main" in r.stdout, "test": b"1 pasados" in r.stdout}[cmd]
                 if cmd == "build" and good:
@@ -5007,11 +5007,11 @@ def g1_gcc_input():
                       and b"\x1b" not in r.stdout + r.stderr, repr((r.returncode, r.stdout[-200:], r.stderr[-300:], new, os.path.exists(pwn))))
     # -o con esos mismos nombres
     d = _g1_dir("g1o").encode()
-    _g1_write(d + b"/f.kilo", src)
+    _g1_write(d + b"/f.tnax", src)
     _g1_write(d + b"/s", trap)
     _g1_write(d + b"/w.sh", b"#!/bin/sh\ntouch PWNED\nexec \"$@\"\n", 0o755)
     for out in (b"@s", b"-s", b"s t", b"s\nt", b"\xfe\xff"):
-        r = subprocess.run([*KILO, "build", b"f.kilo", b"-o", out], cwd=d, capture_output=True, timeout=60)
+        r = subprocess.run([*TENAXO, "build", b"f.tnax", b"-o", out], cwd=d, capture_output=True, timeout=60)
         check(f"g1/B2/-o {out!r}", r.returncode == 0 and os.path.isfile(d + b"/" + out) and not os.path.exists(d + b"/PWNED")
               and _g1_out([d + b"/" + out]) == b"ok\n", repr((r.returncode, r.stdout, r.stderr[:300])))
     # entorno: nada del usuario llega a gcc, salvo las carpetas absolutas de PATH
@@ -5022,7 +5022,7 @@ def g1_gcc_input():
         _g1_write(f"{evil}/{inc}", "#error CABECERA AJENA\n")
     for tool in ("cc1", "as", "ld", "collect2"):
         _g1_write(f"{evil}/{tool}", f"#!/bin/sh\ntouch {d}/PWNED\nexit 1\n", 0o755)
-    _g1_write(f"{proj}/f.kilo", src)
+    _g1_write(f"{proj}/f.tnax", src)
     _g1_write(f"{proj}/gcc", f"#!/bin/sh\ntouch {d}/PWNED\nexec {real} \"$@\"\n", 0o755)
     hostile = {k: evil for k in ("CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH", "LD_RUN_PATH",
                                  "LD_LIBRARY_PATH", "GCC_ROOT")}
@@ -5033,7 +5033,7 @@ def g1_gcc_input():
         if os.path.exists(log):
             os.unlink(log)
         env = {**{k: v for k, v in os.environ.items() if not k.startswith("LD_")}, **hostile, "PATH": f".::rel:{fake}:{os.environ['PATH']}"}
-        r = subprocess.run([*KILO, cmd[0], "f.kilo", *cmd[1:]], cwd=proj, capture_output=True, env=env, timeout=120)
+        r = subprocess.run([*TENAXO, cmd[0], "f.tnax", *cmd[1:]], cwd=proj, capture_output=True, env=env, timeout=120)
         lines = open(log, errors="surrogateescape").read().split("\n") if os.path.exists(log) else []
         envs = {ln[4:].split("=", 1)[0] for ln in lines if ln.startswith("ENV=")}
         args = [ln[4:] for ln in lines if ln.startswith("ARG=")]
@@ -5050,67 +5050,67 @@ def g1_gcc_input():
 
 
 def g1_build_out():
-    """B2/o1: lo que `build` promete sobre el archivo de salida, ahora que lo coloca Kilo y no gcc."""
+    """B2/o1: lo que `build` promete sobre el archivo de salida, ahora que lo coloca Tenaxo y no gcc."""
     import stat
     d = _g1_dir("g1out")
-    f = _g1_write(f"{d}/f.kilo", HOLA)
-    b = lambda *a, **k: subprocess.run([*KILO, "build", *a], capture_output=True, cwd=d, timeout=60, **k)
+    f = _g1_write(f"{d}/f.tnax", HOLA)
+    b = lambda *a, **k: subprocess.run([*TENAXO, "build", *a], capture_output=True, cwd=d, timeout=60, **k)
     _g1_write(f"{d}/dato", "importante")
     os.symlink("dato", f"{d}/enlace")
-    r = b("f.kilo", "-o", "enlace")
+    r = b("f.tnax", "-o", "enlace")
     check("g1/out/enlace simbólico: se sustituye el enlace", r.returncode == 0 and not os.path.islink(f"{d}/enlace") and open(f"{d}/dato").read() == "importante", repr(r))
-    os.symlink("f.kilo", f"{d}/alfuente")
-    r = b("f.kilo", "-o", "alfuente")
+    os.symlink("f.tnax", f"{d}/alfuente")
+    r = b("f.tnax", "-o", "alfuente")
     check("g1/out/enlace al fuente", r.returncode == 2 and open(f).read() == HOLA and "propio archivo fuente" in r.stderr.decode(), repr(r))
     os.link(f, f"{d}/duro")
-    r = b("f.kilo", "-o", "duro")
+    r = b("f.tnax", "-o", "duro")
     check("g1/out/enlace duro al fuente", r.returncode == 2 and open(f).read() == HOLA, repr(r))
     for um, mode in ((0o022, 0o755), (0o077, 0o700), (0, 0o777)):
-        r = b("f.kilo", "-o", "um", preexec_fn=lambda: os.umask(um))
+        r = b("f.tnax", "-o", "um", preexec_fn=lambda: os.umask(um))
         check(f"g1/out/umask {um:03o}", r.returncode == 0 and stat.S_IMODE(os.stat(f"{d}/um").st_mode) == mode, oct(os.stat(f"{d}/um").st_mode))
-    r = b("f.kilo", "-o", "/dev/null")
+    r = b("f.tnax", "-o", "/dev/null")
     check("g1/out//dev/null", r.returncode == 0 and stat.S_ISCHR(os.stat("/dev/null").st_mode), repr(r))
     os.mkfifo(f"{d}/fifo")
-    r = b("f.kilo", "-o", "fifo")
+    r = b("f.tnax", "-o", "fifo")
     check("g1/out/FIFO", r.returncode == 2 and stat.S_ISFIFO(os.stat(f"{d}/fifo").st_mode), repr(r))
     # sobre un binario en marcha (ETXTBSY si se escribiera dentro)
-    w = _g1_write(f"{d}/w.kilo", "fn main() { match read_line() {\n Some(x) => { print(x) }\n None => { } } }\n")
-    b("w.kilo")
+    w = _g1_write(f"{d}/w.tnax", "fn main() { match read_line() {\n Some(x) => { print(x) }\n None => { } } }\n")
+    b("w.tnax")
     p = subprocess.Popen([f"{d}/w"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-    r = b("w.kilo")
+    r = b("w.tnax")
     o, _ = p.communicate(b"sigo\n")
     check("g1/out/binario en marcha", r.returncode == 0 and o == b"sigo\n", repr((r, o)))
     # o1
     _g1_write(f"{d}/datos.csv", "a,b\n")
-    _g1_write(f"{d}/datos.csv.kilo", HOLA)
-    r = b("datos.csv.kilo")
+    _g1_write(f"{d}/datos.csv.tnax", HOLA)
+    r = b("datos.csv.tnax")
     check("g1/o1/no pisa datos.csv", r.returncode == 2 and open(f"{d}/datos.csv").read() == "a,b\n" and "-o" in r.stderr.decode(), repr(r))
-    r = b("datos.csv.kilo", "-o", "datos.csv")
+    r = b("datos.csv.tnax", "-o", "datos.csv")
     check("g1/o1/con -o sí", r.returncode == 0 and open(f"{d}/datos.csv", "rb").read(4) == b"\x7fELF", repr(r))
-    r = b("datos.csv.kilo")
+    r = b("datos.csv.tnax")
     check("g1/o1/reconstruir sobre un binario", r.returncode == 0, repr(r))
     check("g1/out/sin restos", not [x for x in os.listdir(d) if ".tmp" in x], repr(os.listdir(d)))
     # o5: el binario de --sanitize no lleva la carpeta temporal ni la de trabajo
     for fl in ([], ["--sanitize"]):
-        r = b("f.kilo", "-o", "san", *fl)
+        r = b("f.tnax", "-o", "san", *fl)
         data = open(f"{d}/san", "rb").read()
-        check(f"g1/o5/rutas en el binario {fl}", r.returncode == 0 and _TMP_ROOT.encode() not in data and d.encode() not in data and b"kilo-tests" not in data, "")
+        check(f"g1/o5/rutas en el binario {fl}", r.returncode == 0 and _TMP_ROOT.encode() not in data and d.encode() not in data and b"tenaxo-tests" not in data, "")
     # sin ser root: carpeta sin escritura pero archivo escribible; carpeta sin escritura
     if os.geteuid() == 0:
         import tempfile as _tf
-        pub = _tf.mkdtemp(prefix="kilo-pub-", dir="/tmp")
+        pub = _tf.mkdtemp(prefix="tenaxo-pub-", dir="/tmp")
         try:
             os.chmod(pub, 0o755)
-            shutil.copy(KILO[1], f"{pub}/kilo.py")
-            os.chmod(f"{pub}/kilo.py", 0o755)
-            _g1_write(f"{pub}/ro/f.kilo", HOLA)
+            shutil.copy(TENAXO[1], f"{pub}/tenaxo.py")
+            os.chmod(f"{pub}/tenaxo.py", 0o755)
+            _g1_write(f"{pub}/ro/f.tnax", HOLA)
             _g1_write(f"{pub}/ro/f", b"\x7fELFviejo", 0o666)
             os.chmod(f"{pub}/ro", 0o555)
             env = {k: v for k, v in os.environ.items() if k != "TMPDIR"}
-            as_nobody = lambda *a: subprocess.run([sys.executable, f"{pub}/kilo.py", *a], capture_output=True, cwd=pub, env=env, user=65534, group=65534, extra_groups=[])
-            r = as_nobody("build", "ro/f.kilo", "-o", "ro/nuevo")
+            as_nobody = lambda *a: subprocess.run([sys.executable, f"{pub}/tenaxo.py", *a], capture_output=True, cwd=pub, env=env, user=65534, group=65534, extra_groups=[])
+            r = as_nobody("build", "ro/f.tnax", "-o", "ro/nuevo")
             check("g1/out/nobody: carpeta de solo lectura", r.returncode == 2 and _g1_notrace(r) and "carpeta" in r.stderr.decode(), repr(r))
-            r = as_nobody("run", "ro/f.kilo")
+            r = as_nobody("run", "ro/f.tnax")
             check("g1/out/nobody: run", r.returncode == 0 and r.stdout.decode() == "hola ñ\n", repr(r))
         finally:
             shutil.rmtree(pub, True)
@@ -5119,8 +5119,8 @@ def g1_build_out():
 def g1_env():
     """M4: situaciones del equipo -> mensaje claro y código propio, sin trazas."""
     d = _g1_dir("g1envs")
-    f = _g1_write(f"{d}/h.kilo", 'fn main() { print("hola ñ") }\ntest fn t() { assert(true) }\n')
-    bad = _g1_write(f"{d}/ñ€.kilo", 'fn main() { let x = "ñ€" + 1 }\n')
+    f = _g1_write(f"{d}/h.tnax", 'fn main() { print("hola ñ") }\ntest fn t() { assert(true) }\n')
+    bad = _g1_write(f"{d}/ñ€.tnax", 'fn main() { let x = "ñ€" + 1 }\n')
     base = {k: v for k, v in os.environ.items() if not k.startswith("LC_") and k not in ("LANG", "LANGUAGE", "PYTHONUTF8", "PYTHONIOENCODING")}
     have = subprocess.run(["locale", "-a"], capture_output=True).stdout.decode("latin-1").split()
     locs = [{"LC_ALL": "C"}, {"LC_ALL": "POSIX"}, {"LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"},
@@ -5133,7 +5133,7 @@ def g1_env():
     for i, loc in enumerate(locs):
         env = {**base, **loc}
         tag = "g1/M4/" + " ".join(f"{k}={v}" for k, v in loc.items())
-        go = lambda *a: subprocess.run([*KILO, *a], capture_output=True, env=env, cwd=d, timeout=60)
+        go = lambda *a: subprocess.run([*TENAXO, *a], capture_output=True, env=env, cwd=d, timeout=60)
         r = go("run", f)
         check(tag + " run", r.returncode == 0 and r.stdout.decode("utf-8", "replace") == "hola ñ\n" and not r.stderr, repr(r))
         r = go("build", f, "-o", f"{d}/s{i}")
@@ -5143,15 +5143,15 @@ def g1_env():
         r = go("c", f)
         check(tag + " c", r.returncode == 0 and "línea" in r.stdout.decode("utf-8", "replace"), repr(r)[:300])
         r = go("check", bad)
-        check(tag + " error con ñ€", r.returncode == 1 and "ñ€.kilo:1:26: error K032" in r.stderr.decode("utf-8", "replace"), repr(r))
+        check(tag + " error con ñ€", r.returncode == 1 and "ñ€.tnax:1:26: error K032" in r.stderr.decode("utf-8", "replace"), repr(r))
         r = go("check", bad, "--json")
-        check(tag + " --json con ñ€", r.returncode == 1 and str(_g1_json(r.stdout).get("file")).endswith("ñ€.kilo"), repr(r))
+        check(tag + " --json con ñ€", r.returncode == 1 and str(_g1_json(r.stdout).get("file")).endswith("ñ€.tnax"), repr(r))
         r = go("fmt", bad)
         check(tag + " fmt con ñ€", r.returncode == 0 and "ñ€" in r.stdout.decode("utf-8", "replace"), repr(r))
     # sin gcc
     os.makedirs(f"{d}/b")
     os.symlink(sys.executable, f"{d}/b/python3")
-    go = lambda a, **k: subprocess.run([*KILO, *a], capture_output=True, cwd=d, timeout=60, **k)
+    go = lambda a, **k: subprocess.run([*TENAXO, *a], capture_output=True, cwd=d, timeout=60, **k)
     for cmd in ("run", "build", "test"):
         r = go([cmd, f], env={**os.environ, "PATH": f"{d}/b"})
         check(f"g1/M4/sin gcc {cmd}", r.returncode == G1_ENVFAIL and _g1_notrace(r) and "K903" in r.stderr.decode("utf-8", "replace") and "gcc" in r.stderr.decode("utf-8", "replace"), repr(r))
@@ -5160,14 +5160,14 @@ def g1_env():
     r = go(["check", f], env={**os.environ, "PATH": f"{d}/b"})
     check("g1/M4/check no necesita gcc", r.returncode == 0, repr(r))
     # stdout cerrado, lleno o tubería rota; stderr cerrado
-    sh = lambda c: subprocess.run(["bash", "-c", c, "x", *KILO, f], capture_output=True, cwd=d, timeout=60)
+    sh = lambda c: subprocess.run(["bash", "-c", c, "x", *TENAXO, f], capture_output=True, cwd=d, timeout=60)
     for cmd in ("check", "test", "c", "fmt", "build", "run"):
         for red, name in ((">&-", "cerrado"), (">/dev/full", "lleno")):
             r = sh(f'"$1" "$2" {cmd} "$3" {red}')
             check(f"g1/M4/stdout {name} {cmd}", r.returncode == 74 and _g1_notrace(r) and "error al escribir la salida" in r.stderr.decode("utf-8", "replace"), repr(r))
         r = sh(f'"$1" "$2" {cmd} "$3" 2>&-')
         check(f"g1/M4/stderr cerrado {cmd}", r.returncode == 0, repr(r)[:300])
-    r = sh('"$1" "$2" check no_existe.kilo 2>&-')
+    r = sh('"$1" "$2" check no_existe.tnax 2>&-')
     check("g1/M4/stderr cerrado: el error no sale por stdout", r.returncode == 1 and r.stdout == b"", repr(r))
     r = sh('"$1" "$2" c "$3" | { exec <&-; sleep 3; }; echo "${PIPESTATUS[0]}"')
     check("g1/M4/tubería cerrada", r.stdout.endswith(b"74\n") and _g1_notrace(r), repr(r))
@@ -5179,12 +5179,12 @@ def g1_env():
         check(f"g1/m7/--mem-limit={v[:12]}", r.returncode == 2 and _g1_notrace(r), repr(r)[:300])
     r = go(["run", f, "--mem-limit=" + "0" * 5000 + "64"])
     check("g1/m7/ceros a la izquierda", r.returncode == 0, repr(r)[-300:])
-    r = go(["run", f], env={**os.environ, "KILO_TEST_GCC_CPU": "²"})
-    check("g1/m7/KILO_TEST_GCC_CPU no ASCII", r.returncode == 0, repr(r)[:300])
-    # límite duro menor que el de Kilo (sin root, subirlo falla) y ulimit -f
-    r = subprocess.run(["bash", "-c", 'ulimit -Hv 900000; ulimit -Ht 60; exec "$@"', "x", *KILO, "run", f], capture_output=True, timeout=60)
+    r = go(["run", f], env={**os.environ, "TENAXO_TEST_GCC_CPU": "²"})
+    check("g1/m7/TENAXO_TEST_GCC_CPU no ASCII", r.returncode == 0, repr(r)[:300])
+    # límite duro menor que el de Tenaxo (sin root, subirlo falla) y ulimit -f
+    r = subprocess.run(["bash", "-c", 'ulimit -Hv 900000; ulimit -Ht 60; exec "$@"', "x", *TENAXO, "run", f], capture_output=True, timeout=60)
     check("g1/M4/límites duros heredados", r.returncode == 0, repr(r)[:400])
-    r = subprocess.run(["bash", "-c", 'ulimit -f 4; exec "$@"', "x", *KILO, "run", f], capture_output=True, timeout=60)
+    r = subprocess.run(["bash", "-c", 'ulimit -f 4; exec "$@"', "x", *TENAXO, "run", f], capture_output=True, timeout=60)
     check("g1/M4/ulimit -f", r.returncode == G1_ENVFAIL and _g1_notrace(r), repr(r)[:400])
     # carpeta temporal noexec / llena (hace falta poder montar)
     if os.geteuid() == 0:
@@ -5236,8 +5236,8 @@ def _g1_pids(mark):
 def g1_signals():
     """M4 (Ctrl-C), m4 y m5: una señal o un plazo vencido matan al programa, a gcc y a sus hijos, y borran la carpeta temporal."""
     d = _g1_dir("g1sig")
-    loop = _g1_write(f"{d}/loop.kilo", "fn main() {\n    var i = 0\n    while i >= 0 { i = (i + 1) % 1000 }\n}\n")
-    tst = _g1_write(f"{d}/t.kilo", "test fn a() {\n    var i = 0\n    while i >= 0 { i = (i + 1) % 1000 }\n}\n")
+    loop = _g1_write(f"{d}/loop.tnax", "fn main() {\n    var i = 0\n    while i >= 0 { i = (i + 1) % 1000 }\n}\n")
+    tst = _g1_write(f"{d}/t.tnax", "test fn a() {\n    var i = 0\n    while i >= 0 { i = (i + 1) % 1000 }\n}\n")
     _g1_write(f"{d}/lento/gcc", "#!/bin/sh\ntrap '' TERM INT HUP\nsleep 300 &\nsleep 300\n", 0o755)      # gcc con un hijo que no atiende señales
     slow = {**os.environ, "PATH": f"{d}/lento:{os.environ['PATH']}"}
     n = 0
@@ -5248,7 +5248,7 @@ def g1_signals():
                 continue
             n += 1
             tmp = _g1_dir(f"g1sig/tmp{n}")
-            p = subprocess.Popen([*KILO, *args], env={**(env or os.environ), "TMPDIR": tmp}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/", start_new_session=True)
+            p = subprocess.Popen([*TENAXO, *args], env={**(env or os.environ), "TMPDIR": tmp}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/", start_new_session=True)
             busy = (lambda: any(b"sleep" in open(f"/proc/{x}/cmdline", "rb").read() for x in _g1_pids(tmp.encode()))) if env else \
                    (lambda: any(os.readlink(f"/proc/{x}/exe").endswith("/prog") for x in _g1_pids(tmp.encode())))
 
@@ -5272,8 +5272,8 @@ def g1_signals():
                 os.kill(x, signal.SIGKILL)
     # nohup: una SIGHUP ignorada se sigue ignorando
     tmp = _g1_dir("g1sig/nohup")
-    corto = _g1_write(f"{d}/corto.kilo", 'fn main() { match read_line() {\n Some(x) => { print("sigo") }\n None => { } } }\n')
-    p = subprocess.Popen(["bash", "-c", "trap '' HUP; exec \"$@\"", "x", *KILO, "run", corto], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    corto = _g1_write(f"{d}/corto.tnax", 'fn main() { match read_line() {\n Some(x) => { print("sigo") }\n None => { } } }\n')
+    p = subprocess.Popen(["bash", "-c", "trap '' HUP; exec \"$@\"", "x", *TENAXO, "run", corto], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          env={**os.environ, "TMPDIR": tmp})
     _g1_wait(lambda: any(x != p.pid for x in _g1_pids(tmp.encode())))
     os.kill(p.pid, signal.SIGHUP)
@@ -5282,7 +5282,7 @@ def g1_signals():
     # plazo de gcc (rebajado a 2 s solo para la prueba): K902 y ningún descendiente vivo, también con --sanitize
     for fl in ([], ["--sanitize"]):
         tmp = _g1_dir("g1sig/plazo")
-        r = subprocess.run([*KILO, "run", loop, "--json", *fl], env={**slow, "TMPDIR": tmp, "KILO_TEST_GCC_CPU": "1"}, capture_output=True, timeout=60)
+        r = subprocess.run([*TENAXO, "run", loop, "--json", *fl], env={**slow, "TMPDIR": tmp, "TENAXO_TEST_GCC_CPU": "1"}, capture_output=True, timeout=60)
         left = _g1_pids(tmp.encode())
         check(f"g1/m5/plazo de gcc {fl}", r.returncode == 1 and b'"K902"' in r.stdout and not left and not os.listdir(tmp), repr((r, left)))
         for x in left:
@@ -5296,40 +5296,40 @@ def g1_text():
     raw = lambda b: [hex(ord(c)) for c in b.decode() if c in ctl]
     alltext = "".join(ctl)
     srcs = {"K002 cadena": 'fn main() { let x "%s" }\n', "K010": 'fn main() { let x = 1 + ) "%s" }\n', "K014": 'fn main() { let x = "\\%s" }\n', "K001": "fn main() { let x = %s }\n",
-            "K026": 'import "a%s.kilo"\nfn main() { }\n', "K091": 'use io\nfn main(ctx: Ctx) { match read_file(ctx, "/%s") {\n Ok(a) => {}\n Err(e) => {} } }\n',
+            "K026": 'import "a%s.tnax"\nfn main() { }\n', "K091": 'use io\nfn main(ctx: Ctx) { match read_file(ctx, "/%s") {\n Ok(a) => {}\n Err(e) => {} } }\n',
             "comentario": "// %s\nfn main() { let x = 1 + true }\n"}
     for name, tpl in srcs.items():
         for piece in ([alltext] if name not in ("K014", "K001") else [c for c in ctl if c not in "\t\r"][::7]):
-            p = _g1_write(f"{d}/a.kilo", tpl.replace("%s", piece))
+            p = _g1_write(f"{d}/a.tnax", tpl.replace("%s", piece))
             for cmd in (["check", p], ["check", p, "--json"], ["fmt", p, "--check"], ["test", p]):
                 r = run(cmd)
                 check(f"g1/m2/{name} {cmd[0]} {cmd[2:]}", not raw(r.stdout) and not raw(r.stderr.replace(b"\t", b" ")) and _g1_notrace(r), repr((raw(r.stdout), raw(r.stderr), r.stderr[:200])))
-    p = _g1_write(f"{d}/j.kilo", 'fn main() { let x "\x1b[31m‮" }\n')
+    p = _g1_write(f"{d}/j.tnax", 'fn main() { let x "\x1b[31m‮" }\n')
     r = run(["check", p, "--json"])
     check("g1/m2/--json conserva el valor", "\x1b[31m‮" in str(_g1_json(r.stdout).get("message")), repr(r.stdout))
-    p = _g1_write(f"{d}/ruta\x1b[31m‮.kilo", "fn main() { let x = 1 + true }\n")
+    p = _g1_write(f"{d}/ruta\x1b[31m‮.tnax", "fn main() { let x = 1 + true }\n")
     for cmd in ("check", "run", "fmt", "test", "build"):
         r = run([cmd, p, *(["--check"] if cmd == "fmt" else [])])
         check(f"g1/m2/ruta {cmd}", not raw(r.stdout) and not raw(r.stderr), repr(r))
     # el registro del assert
     long = "ñ€😀" * 60
-    p = _g1_write(f"{d}/t.kilo", f'test fn a() {{ assert_eq("a\t2\tx", "b\t3") }}\ntest fn b() {{ assert_eq("{alltext.replace(chr(10), "")}", "") }}\n'
+    p = _g1_write(f"{d}/t.tnax", f'test fn a() {{ assert_eq("a\t2\tx", "b\t3") }}\ntest fn b() {{ assert_eq("{alltext.replace(chr(10), "")}", "") }}\n'
                   f'test fn c() {{ assert_eq("{long}", "{long}x") }}\ntest fn d() {{ print("\u009b31m‮\x1b[0m") \n assert(false) }}\n')
     r = run(["test", p])
     out = r.stdout.decode()
-    check("g1/m1/tabulador en el assert", 't.kilo:1: assert_eq("a\\t2\\tx", "b\\t3"): izquierda: "a\\t2\\tx"  derecha: "b\\t3"' in out, out[:400])
-    check("g1/m2/kilo test sin controles", r.returncode == 1 and not raw(r.stdout), repr(raw(r.stdout)))
+    check("g1/m1/tabulador en el assert", 't.tnax:1: assert_eq("a\\t2\\tx", "b\\t3"): izquierda: "a\\t2\\tx"  derecha: "b\\t3"' in out, out[:400])
+    check("g1/m2/tenaxo test sin controles", r.returncode == 1 and not raw(r.stdout), repr(raw(r.stdout)))
     check("g1/m1/no se parten caracteres", "�" not in out and "0 pasados, 4 fallados" in out, out[-900:])
 
 
 def g1_spec():
     """m6: afirmaciones concretas de SPEC §1–§5c, ejecutadas (las que no tenían prueba propia, y los ejemplos del texto)."""
     d = _g1_dir("g1spec")
-    src_kilo = open(KILO[1], encoding="utf-8").read()
+    src_tenaxo = open(TENAXO[1], encoding="utf-8").read()
     spec = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
 
     def code(src, cmd="check"):
-        p = _g1_write(f"{d}/x.kilo", src)
+        p = _g1_write(f"{d}/x.tnax", src)
         r = run([cmd, p, "--json"], timeout=300)
         j = _g1_json(r.stdout)
         return ("OK", None, None) if j.get("ok") else (j.get("code"), j.get("line"), j.get("col"))
@@ -5365,7 +5365,7 @@ def g1_spec():
         is_(f"§1 '{n}' como nombre", code(m(f"let {n} = 1\n    print({n})"))[0], "OK")
     for n in "put remove has keys values map filter fold sort sort_by byte_at char_len find split join trim trim_start trim_end upper lower replace starts_with ends_with chars bytes pad_left pad_right repeat fmt_dec".split():
         is_(f"§1 '{n}' reservado", (code(m(f"let {n} = 1"))[0], code(f"fn {n}() {{ }}\nfn main() {{ }}\n")[0]), ("K023", "K011"))
-    # §2–§4b: cada afirmación es un test de Kilo
+    # §2–§4b: cada afirmación es un test de Tenaxo
     t = {
         "division": 'assert_eq(-7 / 2, -3)\nassert_eq(-7 % 2, -1)\nassert_eq(7 % -2, 1)',
         "dec trunca": 'assert_eq(1.0 / 3.0, 0.333333333333)\nassert_eq(-1.0 / 3.0, -0.333333333333)\nassert_eq(0.000001 * 0.0000001, 0.0)\nassert_eq(round(2.5, 0), 2.0)\nassert_eq(round(3.5, 0), 4.0)',
@@ -5393,7 +5393,7 @@ def g1_spec():
     }
     body = "enum E { A, B(Int) }\nstruct E2 { a: Int, b: Int }\nfn uno(x: Int) -> Int { return x }\nfn opcional(m: Maybe[Int]) -> Maybe[Int] { return Some(-m?) }\n"
     body += "".join(f"test fn t{i}() {{\n{b}\n}}\n" for i, b in enumerate(t.values()))
-    p = _g1_write(f"{d}/t.kilo", body)
+    p = _g1_write(f"{d}/t.tnax", body)
     r = run(["test", p], timeout=120)
     out = r.stdout.decode()
     for i, n in enumerate(t):
@@ -5404,7 +5404,7 @@ def g1_spec():
     is_("§5d parámetros en varias líneas", code("fn f(a: Int,\n b: Int) { }\nfn main() { }\n")[0], "K003")
     # §5.6: los avisos
     ns = {}
-    exec(src_kilo[src_kilo.index("CFLAGS = ["):src_kilo.index("STRICT_C = ")], ns)
+    exec(src_tenaxo[src_tenaxo.index("CFLAGS = ["):src_tenaxo.index("STRICT_C = ")], ns)
     is_("§5.6 avisos desactivados y de flujo", (sum(f.startswith("-Wno-") for f in ns["CFLAGS"]), len(ns["FLOW_WARNINGS"])), (7, 15))
     # §5.7: importaciones por tipo de programa
     P = "fn p(r: Result[Int]) {\n    match r {\n        Ok(a) => { }\n        Err(e) => { }\n    }\n}\n"
@@ -5413,7 +5413,7 @@ def g1_spec():
              "stderr": io('p(write_err(ctx, "a"))'), "reloj": io("p(now_ms(ctx))"), "archivos": io('p(write_file(ctx, "a", "b"))\n    match read_file(ctx, "a") {\n        Ok(a) => { }\n        Err(e) => { }\n    }')}
     imp = {}
     for n, s in progs.items():
-        p = _g1_write(f"{d}/i.kilo", s)
+        p = _g1_write(f"{d}/i.tnax", s)
         r = run(["build", p, "-o", f"{d}/i"])
         imp[n] = _imports(f"{d}/i") if r.returncode == 0 else {"no compila " + r.stderr.decode()[:200]}
     never = {"socket", "connect", "execve", "system", "fork", "getenv", "time", "gettimeofday", "unlink", "rename", "chmod", "stat", "statfs", "getpid", "ftruncate", "poll"}
@@ -5431,17 +5431,17 @@ def g1_spec():
     # §5c
     mods = _g1_dir("g1spec/mods")
     for i in range(63):
-        _g1_write(f"{mods}/m{i}.kilo", f"pub fn f() -> Int {{ return {i} }}\n")
-    imps = lambda n: "".join(f'import "m{i}.kilo"\n' for i in range(n))
-    r = run(["check", _g1_write(f"{mods}/main.kilo", imps(63) + "fn main() { print(m62.f()) }\n"), "--json"])
+        _g1_write(f"{mods}/m{i}.tnax", f"pub fn f() -> Int {{ return {i} }}\n")
+    imps = lambda n: "".join(f'import "m{i}.tnax"\n' for i in range(n))
+    r = run(["check", _g1_write(f"{mods}/main.tnax", imps(63) + "fn main() { print(m62.f()) }\n"), "--json"])
     is_("§5c 64 módulos", (r.returncode, len(_g1_json(r.stdout).get("modules", []))), (0, 64))
-    _g1_write(f"{mods}/m63.kilo", "pub fn f() -> Int { return 1 }\n")
-    r = run(["check", _g1_write(f"{mods}/main.kilo", imps(64) + "fn main() { }\n"), "--json"])
+    _g1_write(f"{mods}/m63.tnax", "pub fn f() -> Int { return 1 }\n")
+    r = run(["check", _g1_write(f"{mods}/main.tnax", imps(64) + "fn main() { }\n"), "--json"])
     is_("§5c 65 módulos", _g1_json(r.stdout).get("code"), "K029")
     for n, want in ((31, 0), (32, 1)):
         for i in range(n):
-            _g1_write(f"{mods}/c{i}.kilo", (f'import "c{i + 1}.kilo"\n' if i + 1 < n else "") + "pub fn f() -> Int { return 1 }\n")
-        r = run(["check", _g1_write(f"{mods}/main.kilo", 'import "c0.kilo"\nfn main() { }\n')])
+            _g1_write(f"{mods}/c{i}.tnax", (f'import "c{i + 1}.tnax"\n' if i + 1 < n else "") + "pub fn f() -> Int { return 1 }\n")
+        r = run(["check", _g1_write(f"{mods}/main.tnax", 'import "c0.tnax"\nfn main() { }\n')])
         is_(f"§5c cadena de {n} + principal", r.returncode, want)
     # frases que la auditoría encontró falsas: no vuelven al documento
     for bad_ in ("`write_file` no es atómico", "mientras se escribe no se detecta", "no se pidieron", "entorno ni reloj, y los archivos"):
@@ -5452,9 +5452,9 @@ def g1_spec():
 def g2_prop():
     """M1/m1: la regla de propiedad de los temporales. Diferencial de tests/tools/gen_prop.py contra «copia siempre» (tres de cada cuatro
     con --sanitize y recuento de fugas, el resto con -O2). La pasada larga y los mutantes se lanzan a mano (prop_diff.py, prop_mutantes.py)."""
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "prop_diff.py"), "0", "60", "--kilo", KILO[1], "--dir", _g1_dir("g2prop")],
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "prop_diff.py"), "0", "60", "--tenaxo", TENAXO[1], "--dir", _g1_dir("g2prop")],
                        capture_output=True, text=True, timeout=1800)
-    q = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "prop_lineal.py"), "--kilo", KILO[1]], capture_output=True, text=True, timeout=1800)
+    q = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "prop_lineal.py"), "--tenaxo", TENAXO[1]], capture_output=True, text=True, timeout=1800)
     check("g2/M1/rejilla de coste (56 formas)", q.returncode == 0 and "formas: 56, no lineales: 0" in q.stdout, (q.stdout + q.stderr)[-1500:])
     check("g2/M1/diferencial de propiedad", r.returncode == 0 and "resumen:" in r.stdout, (r.stdout + r.stderr)[-1500:])
 
@@ -5471,7 +5471,7 @@ def g2_tail():
             ("condición con temporal", "List[Int]", "[]", 'if len("a" + "\\(n)") > 100 { return x }', "push(x, 1)"),
             ("asignación con temporal", "List[Int]", "[]", 'var m = 0\n    m = len("a" + "\\(n)")', "push(x, m)")):
         fs = "".join(f"fn {a}(x: {ty}, n: Int) -> {ty} {{\n    if n <= 0 {{ return x }}\n    {pre}\n    return {b}({arg}, n - 1)\n}}\n" for a, b in (("ida", "vuelta"), ("vuelta", "ida")))
-        r = run(["run", _g1_write(f"{d}/a.kilo", head + fs + f'fn main() {{\n    let r = ida({ini}, 1000000)\n    print("fin")\n}}\n')], timeout=120)
+        r = run(["run", _g1_write(f"{d}/a.tnax", head + fs + f'fn main() {{\n    let r = ida({ini}, 1000000)\n    print("fin")\n}}\n')], timeout=120)
         check(f"g2/M1/cola mutua: {name}", r.stdout == b"fin\n", repr((r.returncode, r.stderr[-150:])))
 
 
@@ -5490,18 +5490,18 @@ def g2_types():
         for q in itertools.permutations(els):
             for form in ("[{}, {}, {}]", "values({{1: {}, 2: {}, 3: {}}})", "tres({}, {}, {})"):
                 src = head + f"fn main() {{\n    let r = {form.format(*q)}\n    " + (f"let s: {t} = r\n    print(len(s))\n}}\n" if good else "print(len(r))\n}\n")
-                r = run(["check", _g1_write(f"{d}/a.kilo", src), "--json"])
+                r = run(["check", _g1_write(f"{d}/a.tnax", src), "--json"])
                 got.setdefault(_g1_json(r.stdout).get("code", "OK" if r.returncode == 0 else "?"), []).append(form.format(*q))
         check(f"g2/m4/{els}", (set(got) == {"OK"}) if good else "OK" not in got and len(got) <= 2, repr({k: v[:2] for k, v in got.items()}))
     # el orden de evaluación sigue siendo el del código aunque el tipo de un elemento se decida después
     src = ("fn e(x: Text) -> Text {\n    print(x)\n    return x\n}\nfn n(x: Int) -> Result[Int] {\n    print(x)\n    return Ok(x)\n}\n"
            'fn main() {\n    print([Err(e("a")), n(1), Err(e("b"))])\n    print({len(e("k")): Err(e("c")), 2: n(2)})\n}\n')
-    r = run(["run", _g1_write(f"{d}/orden.kilo", src)])
+    r = run(["run", _g1_write(f"{d}/orden.tnax", src)])
     check("g2/m4/orden de evaluación", r.stdout.decode() == 'a\n1\nb\n[Err("a"), Ok(1), Err("b")]\nk\nc\n2\n{1: Err("c"), 2: Ok(2)}\n', repr(r))
     # o3: fold con un inicial `pure`; y lo que sigue siendo un error
     for ini, body, rc in (("p", "fn(a: fn(Int) -> Int, x: Int) -> fn(Int) -> Int { return f }", 0), ("f", "fn(a: fn(Int) -> Int, x: Int) -> pure fn(Int) -> Int { return p }", 0),
                           ("f", "fn(a: pure fn(Int) -> Int, x: Int) -> pure fn(Int) -> Int { return a }", 1), ("p", "fn(a: pure fn(Int) -> Int, x: Int) -> fn(Int) -> Int { return f }", 1)):
-        r = run(["check", _g1_write(f"{d}/fold.kilo", head + f"fn main() {{\n    let g = fold([1], {ini}, {body})\n    print(g(1))\n}}\n"), "--json"])
+        r = run(["check", _g1_write(f"{d}/fold.tnax", head + f"fn main() {{\n    let g = fold([1], {ini}, {body})\n    print(g(1))\n}}\n"), "--json"])
         check(f"g2/o3/fold({ini}, {body[:44]}…)", r.returncode == rc and (rc == 0 or b"K046" in r.stdout), repr(r.stdout))
 
 
@@ -5516,9 +5516,9 @@ def _g2_mount(mp, opts):
 def g2_build():
     """`build` no pierde ni deja a medias el archivo anterior, no escribe a través de un enlace duro y no abre FIFO ni dispositivos (m3)."""
     d = _g1_dir("g2build")
-    f = _g1_write(f"{d}/f.kilo", HOLA)
+    f = _g1_write(f"{d}/f.tnax", HOLA)
     elf = b"\x7fELF" + b"viejo" * 1000
-    b = lambda *a, **k: subprocess.run([*KILO, "build", *a], capture_output=True, cwd=k.pop("cwd", d), timeout=20, **k)
+    b = lambda *a, **k: subprocess.run([*TENAXO, "build", *a], capture_output=True, cwd=k.pop("cwd", d), timeout=20, **k)
 
     def intact(name, r, path, want, ino, where):
         got = open(path, "rb").read()
@@ -5530,38 +5530,38 @@ def g2_build():
         try:
             for mode, name in ((0o755, "ejecutable"), (0o644, "no ejecutable")):
                 p = _g1_write(f"{mp}/prog", elf, mode)
-                intact(f"disco lleno, destino {name}", b("f.kilo", "-o", p), p, elf, os.stat(p).st_ino, mp)
+                intact(f"disco lleno, destino {name}", b("f.tnax", "-o", p), p, elf, os.stat(p).st_ino, mp)
         finally:
             subprocess.run(["umount", mp])
     # enlace duro: el otro nombre conserva su contenido
     _g1_write(f"{d}/uno", elf, 0o755)
     os.link(f"{d}/uno", f"{d}/dos")
-    r = b("f.kilo", "-o", "uno")
+    r = b("f.tnax", "-o", "uno")
     check("g2/build/enlace duro", r.returncode == 0 and open(f"{d}/dos", "rb").read() == elf and _g1_out([f"{d}/uno"]).decode() == "hola ñ\n", repr(r))
     # m3: el destino es (un enlace a) una FIFO o un dispositivo; no se abre
     os.mkfifo(f"{d}/fifo")
     os.symlink("fifo", f"{d}/a")
-    _g1_write(f"{d}/a.kilo", HOLA)
-    for args, rc in ((["a.kilo"], 2), (["a.kilo", "-o", "fifo"], 2), (["a.kilo", "-o", "a"], 0)):
+    _g1_write(f"{d}/a.tnax", HOLA)
+    for args, rc in ((["a.tnax"], 2), (["a.tnax", "-o", "fifo"], 2), (["a.tnax", "-o", "a"], 0)):
         try:
             r = b(*args)
         except subprocess.TimeoutExpired:
             r = subprocess.CompletedProcess(args, "colgado", b"", b"")
         check(f"g2/m3/{' '.join(args)}", r.returncode == rc and not os.path.islink(f"{d}/fifo") and __import__("stat").S_ISFIFO(os.stat(f"{d}/fifo").st_mode), repr(r))
     os.symlink("/dev/zero", f"{d}/z")
-    _g1_write(f"{d}/z.kilo", HOLA)
-    r = b("z.kilo")
+    _g1_write(f"{d}/z.tnax", HOLA)
+    r = b("z.tnax")
     check("g2/m3/enlace a un dispositivo", r.returncode == 2 and os.path.islink(f"{d}/z"), repr(r))
     # como otro usuario: carpeta sin escritura, archivo ajeno en una carpeta «sticky», enlace suyo a un archivo ajeno (o1)
     if os.geteuid() == 0:
-        pub = tempfile.mkdtemp(prefix="kilo-pub-", dir="/tmp")
+        pub = tempfile.mkdtemp(prefix="tenaxo-pub-", dir="/tmp")
         try:
             os.chmod(pub, 0o755)
-            shutil.copy(KILO[1], f"{pub}/kilo.py")
-            os.chmod(f"{pub}/kilo.py", 0o755)
-            src = _g1_write(f"{pub}/f.kilo", HOLA)
+            shutil.copy(TENAXO[1], f"{pub}/tenaxo.py")
+            os.chmod(f"{pub}/tenaxo.py", 0o755)
+            src = _g1_write(f"{pub}/f.tnax", HOLA)
             env = {k: v for k, v in os.environ.items() if k != "TMPDIR"}
-            as_nobody = lambda *a: subprocess.run([sys.executable, f"{pub}/kilo.py", "build", src, *a], capture_output=True, cwd=pub, env=env, user=65534, group=65534, extra_groups=[])
+            as_nobody = lambda *a: subprocess.run([sys.executable, f"{pub}/tenaxo.py", "build", src, *a], capture_output=True, cwd=pub, env=env, user=65534, group=65534, extra_groups=[])
             for mode, name in ((0o666, "no ejecutable"), (0o777, "ejecutable")):
                 p = _g1_write(f"{pub}/ro/{name[:2]}", elf)
                 os.chmod(p, mode)
@@ -5583,24 +5583,24 @@ def g2_build():
 
 
 def g2_fmt_race(secs=None):
-    """m2: otro proceso cambia sin parar la carpeta `d` por un enlace a otra (renameat2). `fmt --write d/x.kilo` lee y escribe en la
-    MISMA carpeta: el contenido de una no llega nunca a la otra. KILO_TEST_RACE_SECS alarga la prueba."""
-    secs = secs or float(os.environ.get("KILO_TEST_RACE_SECS", "6"))
+    """m2: otro proceso cambia sin parar la carpeta `d` por un enlace a otra (renameat2). `fmt --write d/x.tnax` lee y escribe en la
+    MISMA carpeta: el contenido de una no llega nunca a la otra. TENAXO_TEST_RACE_SECS alarga la prueba."""
+    secs = secs or float(os.environ.get("TENAXO_TEST_RACE_SECS", "6"))
     d = _g1_dir("g2race")
     swap = f"{d}/swap"
     subprocess.run(["gcc", "-O2", "-o", swap, os.path.join(ROOT, "tests", "tools", "swap.c")], check=True)
     os.makedirs(f"{d}/w")
     A, B = "fn main() { print(  \"atacante\") }\n", "fn main() { print(  \"victima\") }\n"
-    _g1_write(f"{d}/w/d/x.kilo", A)
-    _g1_write(f"{d}/otra/x.kilo", B)
+    _g1_write(f"{d}/w/d/x.tnax", A)
+    _g1_write(f"{d}/otra/x.tnax", B)
     os.symlink("../otra", f"{d}/w/e")
     prog = f"""
 import importlib.util, sys, time, io, json
-sp = importlib.util.spec_from_file_location('k', {KILO[1]!r}); k = importlib.util.module_from_spec(sp); sp.loader.exec_module(k)
+sp = importlib.util.spec_from_file_location('k', {TENAXO[1]!r}); k = importlib.util.module_from_spec(sp); sp.loader.exec_module(k)
 A, B = {A!r}, {B!r}
 import os
 base = {d!r}
-real = os.stat(base + '/w/d/x.kilo').st_ino, 0
+real = os.stat(base + '/w/d/x.tnax').st_ino, 0
 dirs = {{}}
 for n in ('d', 'e'):
     try:
@@ -5609,15 +5609,15 @@ for n in ('d', 'e'):
 dirs['B'] = os.open(base + '/otra', os.O_RDONLY)
 def put(who, t):
     fd = os.open('n', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644, dir_fd=dirs[who]); os.write(fd, t.encode()); os.close(fd)
-    os.rename('n', 'x.kilo', src_dir_fd=dirs[who], dst_dir_fd=dirs[who])
+    os.rename('n', 'x.tnax', src_dir_fd=dirs[who], dst_dir_fd=dirs[who])
 def get(who):
-    fd = os.open('x.kilo', os.O_RDONLY, dir_fd=dirs[who]); r = os.read(fd, 999).decode(); os.close(fd); return r
+    fd = os.open('x.tnax', os.O_RDONLY, dir_fd=dirs[who]); r = os.read(fd, 999).decode(); os.close(fd); return r
 sys.stderr = io.StringIO()
 import subprocess
 p = subprocess.Popen([{swap!r}, base + '/w', 'd', 'e', str({secs})], stdout=subprocess.DEVNULL)
 n = bad = wrote = 0
 while p.poll() is None:
-    k.run_fmt(base + '/w/d/x.kilo', {{'--write'}}, ['--write'], [], None); n += 1
+    k.run_fmt(base + '/w/d/x.tnax', {{'--write'}}, ['--write'], [], None); n += 1
     a, b = get('A'), get('B')
     bad += 'victima' in a or 'atacante' in b
     wrote += a != A or b != B
@@ -5631,10 +5631,10 @@ print(json.dumps(dict(n=n, bad=bad, wrote=wrote, left=left)))
     check(f"g2/m2/carrera de {secs:.0f} s", j.get("bad") == 0 and j.get("wrote", 0) > 20 and j.get("left") == [], repr((j, r.stderr[-300:])))
     print(f"  (fmt --write con atacante, {secs:.0f} s: {j})")
     # un cambio del archivo entre la lectura y el rename no se pierde
-    x = _g1_write(f"{d}/c.kilo", A)
+    x = _g1_write(f"{d}/c.tnax", A)
     prog = f"""
 import importlib.util, os, sys
-sp = importlib.util.spec_from_file_location('k', {KILO[1]!r}); k = importlib.util.module_from_spec(sp); sp.loader.exec_module(k)
+sp = importlib.util.spec_from_file_location('k', {TENAXO[1]!r}); k = importlib.util.module_from_spec(sp); sp.loader.exec_module(k)
 old = k.fmt_source
 def f(src):
     open({x!r}, 'a').write('// edición\\n')
@@ -5649,7 +5649,7 @@ sys.exit(k.run_fmt({x!r}, {{'--write'}}, ['--write'], [], None))
 def g2_usage():
     """m5: el binario no copia a la terminal los controles de sus argumentos."""
     d = _g1_dir("g2usage")
-    f = _g1_write(f"{d}/f.kilo", 'use io\nfn main(ctx: Ctx) {\n    match read_file(ctx, "a") {\n        Ok(t) => { }\n        Err(e) => { }\n    }\n}\n')
+    f = _g1_write(f"{d}/f.tnax", 'use io\nfn main(ctx: Ctx) {\n    match read_file(ctx, "a") {\n        Ok(t) => { }\n        Err(e) => { }\n    }\n}\n')
     exe = f"{d}/f"
     run(["build", f])
     evil = "a\x1b[31m\t\n\x07\x7f\u009b\u202e\u2028\ufeff\u200fñ€😀".encode() + b"\xff\xc3"
@@ -5661,24 +5661,24 @@ def g2_usage():
         bad_ = [c for c in err.replace("\nuso:", " uso:").rstrip("\n") if ord(c) < 32 or 127 <= ord(c) < 160 or c in "\u202e\u2028\ufeff\u200f\ufffd"]
         check(f"g2/m5/{what}", r.returncode == 2 and not bad_ and shown in err, repr(r.stderr))
         if what != "argumento":
-            r = subprocess.run([*map(os.fsencode, KILO), b"run", os.fsencode(f), *args], capture_output=True)
-            check(f"g2/m5/kilo run: {what}", r.returncode == 2 and b"\x1b" not in r.stderr and b"\xc2\x9b" not in r.stderr, repr(r.stderr))
+            r = subprocess.run([*map(os.fsencode, TENAXO), b"run", os.fsencode(f), *args], capture_output=True)
+            check(f"g2/m5/tenaxo run: {what}", r.returncode == 2 and b"\x1b" not in r.stderr and b"\xc2\x9b" not in r.stderr, repr(r.stderr))
 
 
 def g2_start_signals():
     """m6: una señal durante el arranque. (1) Con las importaciones detenidas a propósito; (2) barrido de instantes; (3) una excepción que
     Python se traga (en un finalizador) no convierte la señal en un final normal."""
-    def fresh():        # la batería puede correr en segundo plano, con SIGINT ignorada; kilo.py respetaría esa herencia
+    def fresh():        # la batería puede correr en segundo plano, con SIGINT ignorada; tenaxo.py respetaría esa herencia
         for x in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
             signal.signal(x, signal.SIG_DFL)
     d = _g1_dir("g2sig")
-    # (r5: kilo.py ya no importa módulos de su carpeta, así que la parada va en la copia, justo delante de su primera importación)
-    code = open(KILO[1], encoding="utf-8").read()
-    check("g2/m6/sitio de la parada", code.count("\nimport json, os, re,") == 1, "la primera importación de kilo.py ha cambiado: actualiza esta prueba")
-    _g1_write(f"{d}/kilo.py", code.replace("\nimport json, os, re,", f"\nimport time\nopen({d + '/ya'!r}, 'w').close()\ntime.sleep(20)\nimport json, os, re,", 1))
-    t = _g1_write(f"{d}/t.kilo", "test fn a() { assert(1 == 1) }\n")
+    # (r5: tenaxo.py ya no importa módulos de su carpeta, así que la parada va en la copia, justo delante de su primera importación)
+    code = open(TENAXO[1], encoding="utf-8").read()
+    check("g2/m6/sitio de la parada", code.count("\nimport json, os, re,") == 1, "la primera importación de tenaxo.py ha cambiado: actualiza esta prueba")
+    _g1_write(f"{d}/tenaxo.py", code.replace("\nimport json, os, re,", f"\nimport time\nopen({d + '/ya'!r}, 'w').close()\ntime.sleep(20)\nimport json, os, re,", 1))
+    t = _g1_write(f"{d}/t.tnax", "test fn a() { assert(1 == 1) }\n")
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
-        p = subprocess.Popen([sys.executable, f"{d}/kilo.py", "test", t], stdout=subprocess.PIPE, stderr=subprocess.PIPE, preexec_fn=fresh)
+        p = subprocess.Popen([sys.executable, f"{d}/tenaxo.py", "test", t], stdout=subprocess.PIPE, stderr=subprocess.PIPE, preexec_fn=fresh)
         ready = _g1_wait(lambda: os.path.exists(f"{d}/ya"))
         p.send_signal(sig)
         _, err = p.communicate(timeout=25)
@@ -5687,18 +5687,18 @@ def g2_start_signals():
     seen = {}
     for i in range(60):
         sig = (signal.SIGINT, signal.SIGTERM)[i % 2]
-        p = subprocess.Popen([*KILO, "test", t], stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, preexec_fn=fresh)
+        p = subprocess.Popen([*TENAXO, "test", t], stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, preexec_fn=fresh)
         time.sleep(0.04 + i * 0.012)
         p.send_signal(sig)
         _, err = p.communicate(timeout=60)
-        # (mientras Python lee kilo.py, antes de ejecutar su primera línea, el proceso muere por la propia señal: la shell ve 128+N)
+        # (mientras Python lee tenaxo.py, antes de ejecutar su primera línea, el proceso muere por la propia señal: la shell ve 128+N)
         # y antes aún, mientras arranca el propio intérprete, es Python quien falla («Fatal Python error: init…»): SPEC §6
         good = (p.returncode in (0, 128 + sig, -sig) and b"Traceback" not in err) or b"Fatal Python error: init" in err
         seen.setdefault((p.returncode, good), []).append((i, err[-100:]))
     check("g2/m6/barrido de instantes", all(g for _, g in seen), repr({k: v[:2] for k, v in seen.items() if not k[1]}))
     prog = f"""
 import importlib.util, os, signal, sys
-sp = importlib.util.spec_from_file_location('k', {KILO[1]!r}); k = importlib.util.module_from_spec(sp); sp.loader.exec_module(k)
+sp = importlib.util.spec_from_file_location('k', {TENAXO[1]!r}); k = importlib.util.module_from_spec(sp); sp.loader.exec_module(k)
 class X:
     def __del__(self): os.kill(os.getpid(), signal.SIGINT)
 def main(argv):
@@ -5706,7 +5706,7 @@ def main(argv):
     return 1
 k.main = main
 sys.unraisablehook = lambda *a: None
-sys.exit(k.entry(['kilo', 'test', 'x']))
+sys.exit(k.entry(['tenaxo', 'test', 'x']))
 """
     r = subprocess.run([sys.executable, "-c", prog], capture_output=True, preexec_fn=fresh)
     check("g2/m6/señal tragada por un finalizador", r.returncode == 130 and _g1_notrace(r), repr(r))
@@ -5714,34 +5714,34 @@ sys.exit(k.entry(['kilo', 'test', 'x']))
 
 def g3_state():
     """B1 (r3) y hermanos: ningún campo del generador ni del formateador que sea de la instrucción de fuera cambia al pasar por una
-    expresión, una lambda o una función (tests/tools/gen_state.py, con todos los .kilo del proyecto y 60 programas de gen_prop.py)."""
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "gen_state.py"), "--kilo", KILO[1]], capture_output=True, text=True, timeout=1800)
+    expresión, una lambda o una función (tests/tools/gen_state.py, con todos los .tnax del proyecto y 60 programas de gen_prop.py)."""
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "gen_state.py"), "--tenaxo", TENAXO[1]], capture_output=True, text=True, timeout=1800)
     check("g3/B1/estado en curso", r.returncode == 0 and " 0 con fallos" in r.stdout, (r.stdout + r.stderr)[-1500:])
-    r = run(["test", os.path.join(ROOT, "tests", "h8", "r3_upd_en_test.kilo")])
-    check("g3/B1/kilo test", r.returncode == 0 and "1 pasados, 0 fallados" in r.stdout.decode(), repr(r))
+    r = run(["test", os.path.join(ROOT, "tests", "h8", "r3_upd_en_test.tnax")])
+    check("g3/B1/tenaxo test", r.returncode == 0 and "1 pasados, 0 fallados" in r.stdout.decode(), repr(r))
 
 
 def p1_fortify():
-    """Ubuntu 22.04: su gcc ya define _FORTIFY_SOURCE=2; sin -U, el -D de Kilo es un aviso de redefinición y con -Werror daba K901 en todo."""
+    """Ubuntu 22.04: su gcc ya define _FORTIFY_SOURCE=2; sin -U, el -D de Tenaxo es un aviso de redefinición y con -Werror daba K901 en todo."""
     d = _g1_dir("p1fortify")
     real = shutil.which("gcc")
     g = _g1_write(f"{d}/bin/gcc", f'#!/bin/sh\nexec {real} -D_FORTIFY_SOURCE=2 "$@"\n')
     os.chmod(g, 0o755)
     for flags in ([], ["--sanitize"]):
-        r = subprocess.run([sys.executable, KILO[1], "run", os.path.join(ROOT, "ejemplos", "hola.kilo"), *flags], capture_output=True, timeout=120,
+        r = subprocess.run([sys.executable, TENAXO[1], "run", os.path.join(ROOT, "ejemplos", "hola.tnax"), *flags], capture_output=True, timeout=120,
                            env=dict(os.environ, PATH=f"{d}/bin:" + os.environ["PATH"]))
-        check(f"p1/fortify ya definida {flags}", r.returncode == 0 and r.stdout == b"Hola, soy Kilo\n", repr(r)[:400])
+        check(f"p1/fortify ya definida {flags}", r.returncode == 0 and r.stdout == b"Hola, soy Tenaxo\n", repr(r)[:400])
 
 
 def g3_fail_safe():
     """B1 (r3): si la operación no ve la marca de la actualización en curso, el resultado se asigna igual (con una copia)."""
     d = _g1_dir("g3safe")
-    src = open(KILO[1], encoding="utf-8").read()
+    src = open(TENAXO[1], encoding="utf-8").read()
     old = "self.upd[0] == id(node):"
     if src.count(old) != 1:
         return check("g3/B1/fallo seguro", False, "own_or_copy ha cambiado: actualiza esta prueba")
-    p = _g1_write(f"{d}/kilo_sin_marca.py", src.replace(old, "self.upd[0] == -1:"))
-    f = os.path.join(ROOT, "tests", "runtime", "r3_upd_anidada.kilo")
+    p = _g1_write(f"{d}/tenaxo_sin_marca.py", src.replace(old, "self.upd[0] == -1:"))
+    f = os.path.join(ROOT, "tests", "runtime", "r3_upd_anidada.tnax")
     for san in ([], ["--sanitize"]):
         r = subprocess.run([sys.executable, p, "run", f, *san], capture_output=True, timeout=300)
         check(f"g3/B1/fallo seguro {san}", r.returncode == 0 and r.stdout.decode() == json.load(open(f[:-5] + ".json"))["stdout"], repr(r)[:600])
@@ -5756,15 +5756,15 @@ def g3_fmt():
             ("lambda dentro de lambda", "fn main() {\n    h(fn() -> Int {\n        let k = 1 + // dentro\n            h(fn() -> Int {\n                return 1\n            })\n        return k\n    })\n}\n",
              # con un comentario dentro, fmt parte los argumentos de fuera (ya lo hacía antes de r3 con el comentario tras `})`)
              "fn main() {\n    h(\n        fn() -> Int {\n            let k = 1 + h(fn() -> Int {\n                return 1\n            })  // dentro\n            return k\n        },\n    )\n}\n")):
-        r = run(["fmt", _g1_write(f"{d}/a.kilo", src)])
+        r = run(["fmt", _g1_write(f"{d}/a.tnax", src)])
         check(f"g3/m1/{name}", r.returncode == 0 and r.stdout.decode() == out, repr(r))
     for flags in (["--pares", "1"], ["--pares", "0", "--ancho"]):
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "fmt_grid.py"), "--kilo", KILO[1], *flags], capture_output=True, text=True, timeout=1800)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "tools", "fmt_grid.py"), "--tenaxo", TENAXO[1], *flags], capture_output=True, text=True, timeout=1800)
         check(f"g3/m1/rejilla de comentarios {flags}", r.returncode == 0 and "'ok'" in r.stdout, (r.stdout + r.stderr)[-800:])
 
 
 def g3_tools():
-    """o3 (r3): las herramientas de prueba usan el kilo.py de su árbol o el que se les diga, nunca una ruta fija."""
+    """o3 (r3): las herramientas de prueba usan el tenaxo.py de su árbol o el que se les diga, nunca una ruta fija."""
     td = os.path.join(ROOT, "tests", "tools")
     fijas = [f for f in sorted(os.listdir(td)) if f.endswith(".py") and "/root/" in open(os.path.join(td, f), encoding="utf-8").read()]
     check("g3/o3/sin rutas fijas", not fijas, repr(fijas))
@@ -5772,10 +5772,10 @@ def g3_tools():
     os.makedirs(f"{d}/tests/tools")
     for f in ("fuzz6.py", "orac_ref.py"):
         shutil.copy(os.path.join(td, f), f"{d}/tests/tools/{f}")
-    for name, code, env in (("copia del árbol", 41, {}), ("KILO", 42, {"KILO": f"{d}/otro.py"}), ("KILO_TEST_TARGET", 42, {"KILO_TEST_TARGET": f"{d}/otro.py"})):
-        _g1_write(f"{d}/kilo.py", "import sys\nprint('{\"code\": \"X41\"}')\nsys.exit(41)\n")
+    for name, code, env in (("copia del árbol", 41, {}), ("TENAXO", 42, {"TENAXO": f"{d}/otro.py"}), ("TENAXO_TEST_TARGET", 42, {"TENAXO_TEST_TARGET": f"{d}/otro.py"})):
+        _g1_write(f"{d}/tenaxo.py", "import sys\nprint('{\"code\": \"X41\"}')\nsys.exit(41)\n")
         _g1_write(f"{d}/otro.py", "import sys\nprint('{\"code\": \"X42\"}')\nsys.exit(42)\n")
-        e = {k: v for k, v in os.environ.items() if k not in ("KILO", "KILO_TEST_TARGET")} | env
+        e = {k: v for k, v in os.environ.items() if k not in ("TENAXO", "TENAXO_TEST_TARGET")} | env
         r = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {d + '/tests/tools'!r}); import orac_ref, fuzz6, subprocess\n"
                             "print(orac_ref.check('x')[0], subprocess.run([sys.executable, fuzz6.K], capture_output=True).returncode)"], capture_output=True, text=True, env=e)
         check(f"g3/o3/{name}", r.stdout == f"X{code} {code}\n", repr(r))
@@ -5792,45 +5792,45 @@ def g3_doc():
 
 def g4_names():
     """B1 (r4) y hermanos: `_` en un patrón o en un for no declara nada, igual en el análisis de vida que en el generador. tests/tools/decl_vida.py
-    compara las declaraciones de ambos y repite el análisis con nombres únicos (todos los .kilo, gen_prop.py y programas con cuatro nombres). Los
-    controles quitan la regla de un lado: la herramienta tiene que verlo. El resultado en ejecución: tests/runtime/r4_guion_bajo.kilo."""
+    compara las declaraciones de ambos y repite el análisis con nombres únicos (todos los .tnax, gen_prop.py y programas con cuatro nombres). Los
+    controles quitan la regla de un lado: la herramienta tiene que verlo. El resultado en ejecución: tests/runtime/r4_guion_bajo.tnax."""
     tool = os.path.join(ROOT, "tests", "tools", "decl_vida.py")
-    r = subprocess.run([sys.executable, tool, "--kilo", KILO[1], "--semillas", "150", "--prop", "20"], capture_output=True, text=True, timeout=1800)
+    r = subprocess.run([sys.executable, tool, "--tenaxo", TENAXO[1], "--semillas", "150", "--prop", "20"], capture_output=True, text=True, timeout=1800)
     check("g4/B1/vida y generador declaran lo mismo", r.returncode == 0 and " 0 con fallos;" in r.stdout and "'cesiones': 0" not in r.stdout, (r.stdout + r.stderr)[-1500:])
     d = _g1_dir("g4names")
-    src = open(KILO[1], encoding="utf-8").read()
-    f = os.path.join(ROOT, "tests", "runtime", "r4_guion_bajo.kilo")
+    src = open(TENAXO[1], encoding="utf-8").read()
+    f = os.path.join(ROOT, "tests", "runtime", "r4_guion_bajo.tnax")
     for name, old, new in (("for", ' or (s["k"] in ("for", "foreach") and not discards(s["name"]))', ' or s["k"] in ("for", "foreach")'),
                            ("patrón", 'for b in a["binds"] or [] if not discards(b.val)}', 'for b in a["binds"] or []}'),
                            ("generador", "            if discards(name):\n                continue\n", "            if False:\n                continue\n")):
         if src.count(old) != 1:
             check(f"g4/B1/control {name}", False, "el código ha cambiado: actualiza esta prueba")
             continue
-        p = _g1_write(f"{d}/kilo_mal.py", src.replace(old, new))
-        r = subprocess.run([sys.executable, tool, "--kilo", p, f] if name != "generador" else [sys.executable, p, "check", f], capture_output=True, text=True, timeout=600)
+        p = _g1_write(f"{d}/tenaxo_mal.py", src.replace(old, new))
+        r = subprocess.run([sys.executable, tool, "--tenaxo", p, f] if name != "generador" else [sys.executable, p, "check", f], capture_output=True, text=True, timeout=600)
         check(f"g4/B1/control {name}", r.returncode == 1 and ("FALLO" if name != "generador" else "K021") in r.stdout + r.stderr, (r.stdout + r.stderr)[-600:])
     for name, body, code, hint in (
             ("leer _ de un patrón", "    match Some(1) {\n        Some(_) => { print(_) }\n        None => { }\n    }", "K020", "en un patrón o en un for descarta el valor"),
             ("leer _ de un for", "    for _ in 0..2 { print(_) }", "K020", "en un patrón o en un for descarta el valor"),
             ("dos let _", "    let _ = 1\n    let _ = 2\n    print(_)", "K021", ""),
             ("lambda con dos _", "    let f = fn(_: Int, _: Int) -> Int { return 1 }\n    print(f(1, 2))", "K021", "")):
-        r = run(["check", _g1_write(f"{d}/e.kilo", "fn main() {\n" + body + "\n}\n"), "--json"])
+        r = run(["check", _g1_write(f"{d}/e.tnax", "fn main() {\n" + body + "\n}\n"), "--json"])
         j = json.loads(r.stdout)
         check(f"g4/B1/{name}", j.get("code") == code and hint in (j.get("hint") or ""), repr(j))
     # K055: un Result en una variable `_` también se tiene que leer; un patrón `_` no lo lee
     for name, body, want in (("let _ sin leer", '    let _ = write_line(ctx, "x")\n    match Some(1) {\n        Some(_) => { }\n        None => { }\n    }\n    for _ in 0..1 { }', "K055"),
                              ("let _ leído", '    let _ = write_line(ctx, "x")\n    for _ in 0..1 { }\n    match _ {\n        Ok(_) => { }\n        Err(_) => { }\n    }', None)):
-        j = json.loads(run(["check", _g1_write(f"{d}/k.kilo", "use io\nfn main(ctx: Ctx) {\n" + body + "\n}\n"), "--json"]).stdout)
+        j = json.loads(run(["check", _g1_write(f"{d}/k.tnax", "use io\nfn main(ctx: Ctx) {\n" + body + "\n}\n"), "--json"]).stdout)
         check(f"g4/B1/K055 {name}", j.get("code") == want, repr(j))
     # hermano: con módulos, un `_` de patrón chocaba (K023) con una función o un módulo llamados `_`; sin módulos, no
-    _g1_write(f"{d}/m.kilo", "pub fn uno() -> Int { return 1 }\n")
+    _g1_write(f"{d}/m.tnax", "pub fn uno() -> Int { return 1 }\n")
     body = "fn main() {\n    print(%s)\n    match Some(5) {\n        Some(_) => { print(%s) }\n        None => { }\n    }\n    for _ in 0..1 { print(%s) }\n}\n"
-    for name, head, call in (("función sin módulos", "fn _() -> Int { return 1 }\n", "_()"), ("función con módulos", 'import "m.kilo"\nfn _() -> Int { return m.uno() }\n', "_()"),
-                             ("alias", 'import "m.kilo" as _\n', "_.uno()")):
-        p = _g1_write(f"{d}/h.kilo", head + body % (call, call, call))
+    for name, head, call in (("función sin módulos", "fn _() -> Int { return 1 }\n", "_()"), ("función con módulos", 'import "m.tnax"\nfn _() -> Int { return m.uno() }\n', "_()"),
+                             ("alias", 'import "m.tnax" as _\n', "_.uno()")):
+        p = _g1_write(f"{d}/h.tnax", head + body % (call, call, call))
         r, q = run(["run", p]), run(["fmt", p])
         check(f"g4/B1/{name}", r.returncode == 0 and r.stdout == b"1\n1\n1\n" and q.returncode == 0, repr((r, q.returncode)))
-    j = json.loads(run(["check", _g1_write(f"{d}/h.kilo", 'import "m.kilo" as _\nfn main() {\n    let _ = 1\n    print(_.uno())\n}\n'), "--json"]).stdout)
+    j = json.loads(run(["check", _g1_write(f"{d}/h.tnax", 'import "m.tnax" as _\nfn main() {\n    let _ = 1\n    print(_.uno())\n}\n'), "--json"]).stdout)
     check("g4/B1/let _ con un módulo _", j.get("code") == "K023", repr(j))
     r = run(["fmt", f])
     check("g4/B1/fmt no cambia la prueba", r.returncode == 0 and r.stdout == open(f, "rb").read(), repr(r.stdout[-300:]))
@@ -5841,31 +5841,31 @@ def g4_root():
     d = _g1_dir("g4root")
     for sub in ("proy/lib", "fuera"):
         os.makedirs(f"{d}/{sub}", exist_ok=True)
-    _g1_write(f"{d}/proy/main.kilo", 'import "lib/a.kilo"\nfn main() { print(a.doble(4)) }\n')
-    _g1_write(f"{d}/proy/lib/b.kilo", "pub fn dos() -> Int { return 2 }\n")
-    _g1_write(f"{d}/fuera/b.kilo", "pub fn dos() -> Int { return 3 }\n")
-    a = _g1_write(f"{d}/proy/lib/a.kilo", 'import "lib/b.kilo"\npub fn doble(x: Int) -> Int { return x * b.dos() }\ntest fn va() { assert_eq(doble(4), 8) }\n')
+    _g1_write(f"{d}/proy/main.tnax", 'import "lib/a.tnax"\nfn main() { print(a.doble(4)) }\n')
+    _g1_write(f"{d}/proy/lib/b.tnax", "pub fn dos() -> Int { return 2 }\n")
+    _g1_write(f"{d}/fuera/b.tnax", "pub fn dos() -> Int { return 3 }\n")
+    a = _g1_write(f"{d}/proy/lib/a.tnax", 'import "lib/b.tnax"\npub fn doble(x: Int) -> Int { return x * b.dos() }\ntest fn va() { assert_eq(doble(4), 8) }\n')
     r = run(["test", a, "--json"])
     check("g4/root/sin la opción", r.returncode == 1 and json.loads(r.stdout)["code"] == "K027" and "--root" in json.loads(r.stdout)["hint"], repr(r))
     for flags in (["--root", f"{d}/proy"], [f"--root={d}/proy/"], ["--root", f"{d}/proy/lib/.."]):
         r = run(["test", a, *flags])
         check(f"g4/root/{flags[0][:7]}", r.returncode == 0 and "1 pasados, 0 fallados" in r.stdout.decode(), repr(r))
-    r = subprocess.run([*KILO, "test", "lib/a.kilo", "--root", "."], cwd=f"{d}/proy", capture_output=True)
+    r = subprocess.run([*TENAXO, "test", "lib/a.tnax", "--root", "."], cwd=f"{d}/proy", capture_output=True)
     check("g4/root/relativa", r.returncode == 0 and b"1 pasados, 0 fallados" in r.stdout, repr(r))
     r = run(["check", a, "--root", f"{d}/proy", "--json"])
-    check("g4/root/check", r.returncode == 0 and json.loads(r.stdout)["modules"] == [a, f"{d}/proy/lib/b.kilo"], repr(r))
+    check("g4/root/check", r.returncode == 0 and json.loads(r.stdout)["modules"] == [a, f"{d}/proy/lib/b.tnax"], repr(r))
     for name, args in (("archivo fuera de la raíz", ["test", a, "--root", f"{d}/fuera"]), ("no es carpeta", ["test", a, "--root", a]), ("vacía", ["test", a, "--root="]),
-                       ("sin valor", ["test", a, "--root"]), ("repetida", ["test", a, "--root", d, f"--root={d}"]), ("con run", ["run", f"{d}/proy/main.kilo", "--root", d]),
+                       ("sin valor", ["test", a, "--root"]), ("repetida", ["test", a, "--root", d, f"--root={d}"]), ("con run", ["run", f"{d}/proy/main.tnax", "--root", d]),
                        ("con fmt", ["fmt", a, "--root", d])):
         r = run(args)
         check(f"g4/root/{name}", r.returncode == 2 and b"--root" in r.stderr and not r.stdout, repr(r))
     # la raíz explícita no relaja nada: ni `..`, ni enlaces, ni ciclos que pasen por el propio archivo
-    for name, imp, code in (("..", "../fuera/b.kilo", "K026"), ("enlace", "lib/enl.kilo", "K027"), ("carpeta enlazada", "ext/b.kilo", "K027"), ("ciclo", "lib/c.kilo", "K028")):
-        for ln, dst in (("lib/enl.kilo", "b.kilo"), ("ext", f"{d}/fuera")):
+    for name, imp, code in (("..", "../fuera/b.tnax", "K026"), ("enlace", "lib/enl.tnax", "K027"), ("carpeta enlazada", "ext/b.tnax", "K027"), ("ciclo", "lib/c.tnax", "K028")):
+        for ln, dst in (("lib/enl.tnax", "b.tnax"), ("ext", f"{d}/fuera")):
             if not os.path.lexists(f"{d}/proy/{ln}"):
                 os.symlink(dst, f"{d}/proy/{ln}")
-        _g1_write(f"{d}/proy/lib/c.kilo", 'import "lib/z.kilo"\npub fn c() -> Int { return 1 }\n')
-        z = _g1_write(f"{d}/proy/lib/z.kilo", f'import "{imp}" as q\ntest fn t() {{ assert(true) }}\n')
+        _g1_write(f"{d}/proy/lib/c.tnax", 'import "lib/z.tnax"\npub fn c() -> Int { return 1 }\n')
+        z = _g1_write(f"{d}/proy/lib/z.tnax", f'import "{imp}" as q\ntest fn t() {{ assert(true) }}\n')
         j = json.loads(run(["test", z, "--root", f"{d}/proy", "--json"]).stdout)
         check(f"g4/root/confinamiento: {name}", j["code"] == code, repr(j))
 
@@ -5874,41 +5874,41 @@ def g5_generic():
     """r5a M1 y m3: dentro de una genérica se deduce lo mismo que fuera (tests/tools/generic_grid.py: el mismo cuerpo con un tipo concreto y con T,
     y un oráculo por unificación). El control confunde a propósito el T del llamante con el del llamado: la rejilla tiene que verlo."""
     tool = os.path.join(ROOT, "tests", "tools", "generic_grid.py")
-    r = subprocess.run([sys.executable, tool, "--kilo", KILO[1], "--n", "1500"], capture_output=True, text=True, timeout=1800)
+    r = subprocess.run([sys.executable, tool, "--tenaxo", TENAXO[1], "--n", "1500"], capture_output=True, text=True, timeout=1800)
     check("g5/M1/rejilla", r.returncode == 0 and r.stdout.rstrip().endswith(" 0 fallos"), (r.stdout + r.stderr)[-1500:])
-    src, old = open(KILO[1], encoding="utf-8").read(), "        return not hole or len(t) == 2\n"
+    src, old = open(TENAXO[1], encoding="utf-8").read(), "        return not hole or len(t) == 2\n"
     check("g5/M1/control: sitio", src.count(old) == 1, "has_var ha cambiado: actualiza esta prueba")
     if src.count(old) == 1:
-        p = _g1_write(f"{_g1_dir('g5generic')}/kilo_mal.py", src.replace(old, "        return True\n"))
-        r = subprocess.run([sys.executable, tool, "--kilo", p, "--n", "100", "--sin-gcc"], capture_output=True, text=True, timeout=1800)
+        p = _g1_write(f"{_g1_dir('g5generic')}/tenaxo_mal.py", src.replace(old, "        return True\n"))
+        r = subprocess.run([sys.executable, tool, "--tenaxo", p, "--n", "100", "--sin-gcc"], capture_output=True, text=True, timeout=1800)
         check("g5/M1/control", r.returncode == 1 and "genérica K047" in r.stdout, (r.stdout + r.stderr)[-800:])
 
 
 def g5_front():
     """r5a m1, m2 y m4: nombres repetidos, errores en una firma y fmt con cadenas partidas por paréntesis."""
     d = _g1_dir("g5front")
-    _g1_write(f"{d}/m.kilo", "pub struct P { a: Int }\npub fn z() -> Int { return 1 }\n")
+    _g1_write(f"{d}/m.tnax", "pub struct P { a: Int }\npub fn z() -> Int { return 1 }\n")
 
     def verdict(src, cmd="check"):
-        j = _g1_json(run([cmd, _g1_write(f"{d}/a.kilo", src), "--json"]).stdout)
+        j = _g1_json(run([cmd, _g1_write(f"{d}/a.tnax", src), "--json"]).stdout)
         return ("OK",) if j.get("ok") else (j.get("code"), j.get("line"), j.get("col"))
     # m1: con y sin imports, el mismo veredicto (la línea del import es la 1 en los dos)
     decl = {"fn": "fn X(a: Int) -> Int { return a }", "struct": "struct X { a: Int }", "enum": "enum X { Zz, Yy }", "variante": "enum Eee { X, Www }"}
     for a, b in [(a, b) for a in decl for b in decl if (a, b) != ("variante", "variante")]:
         src = decl[a].replace("X", "Foo") + "\n" + decl[b].replace("X", "Foo").replace("Zz", "Zy").replace("Yy", "Yz") + "\nfn main() { }\n"
-        got = verdict("\n" + src), verdict('import "m.kilo"\n' + src)
+        got = verdict("\n" + src), verdict('import "m.tnax"\n' + src)
         # (una variante que choca con lo de detrás: sin imports se señala la variante; con ellos, lo de detrás)
         check(f"g5/m1/{a} y {b}", got[0][0] == got[1][0] == "K011" and (a == "variante" or got[0] == got[1]), repr(got))
     for io, name, kind in ((io, n, k) for io in (0, 1) for n in ("Ctx", "write", "args", "put", "None", "Map", "Foo") for k in decl):
         src = ("use io\n" if io else "\n") + decl[kind].replace("X", name) + "\nfn main(" + ("ctx: Ctx" if io else "") + ") { }\n"
-        got = verdict("\n" + src), verdict('import "m.kilo"\n' + src)
+        got = verdict("\n" + src), verdict('import "m.tnax"\n' + src)
         check(f"g5/m1/{kind} {name}{' con use io' if io else ''}", got[0] == got[1] and (name != "Ctx" or (got[0][0] == "K011") == bool(io)), repr(got))
     # m2: el error es el de la firma, haya lo que haya delante; y si delante hay otro error de verdad, ese
     for name, src, want in (
             ("struct después", "fn main() {\n    let x = S { a: 1 }\n    print(x)\n}\nfn mal(x Int) { }\nstruct S { a: Int }\n", ("K002", 5, 10)),
             ("struct pub después", "fn main() {\n    print(S { a: 1 })\n}\nfn mal(x: ) { }\npub struct S { a: Int }\n", ("K003", 4, 11)),
-            ("import después", 'fn main() {\n    let x = m.P { a: 1 }\n    print(x, m.z())\n}\nfn mal(x Int) { }\nimport "m.kilo"\n', ("K002", 5, 10)),
-            ("import después, tipo", 'fn f(p: m.P) -> Int { return p.a }\nfn main() { }\nfn mal(x Int) { }\nimport "m.kilo"\n', ("K002", 3, 10)),
+            ("import después", 'fn main() {\n    let x = m.P { a: 1 }\n    print(x, m.z())\n}\nfn mal(x Int) { }\nimport "m.tnax"\n', ("K002", 5, 10)),
+            ("import después, tipo", 'fn f(p: m.P) -> Int { return p.a }\nfn main() { }\nfn mal(x Int) { }\nimport "m.tnax"\n', ("K002", 3, 10)),
             ("error anterior", "fn main() {\n    let x = \n}\nfn mal(x Int) { }\nstruct S { a: Int }\n", ("K010", 2, 13)),
             ("error anterior con struct", "fn main() {\n    let x = S { a 1 }\n}\nfn mal(x Int) { }\nstruct S { a: Int }\n", ("K002", 2, 19)),
             ("minúscula tras if", "fn main() {\n    if s { }\n}\nfn mal(x Int) { }\nstruct S { a: Int }\n", ("K002", 4, 10))):
@@ -5922,46 +5922,46 @@ def g5_front():
                          ("resta", f"(1{' - 1' * 400}){' + 1' * 400}", None), ("productos", f"(1{' * 1' * 400}){' * 1' * 400}", None),
                          ("y", f"(true{' and true' * 400}){' and true' * 400}", None), ("sumas de productos", f"(1{' * 1' * 400}){' + 1' * 400}", f"1{' * 1' * 400}{' + 1' * 400}"),
                          ("en una interpolación", f'"\\(({plus(300)}){" + 1" * 300})"', None)):
-        f = _g1_write(f"{d}/f.kilo", f"fn main() {{\n    let x = {e}\n}}\n")
+        f = _g1_write(f"{d}/f.tnax", f"fn main() {{\n    let x = {e}\n}}\n")
         r = run(["fmt", f])
-        g = _g1_write(f"{d}/g.kilo", r.stdout)
+        g = _g1_write(f"{d}/g.tnax", r.stdout)
         check(f"g5/m4/{name}", r.returncode == 0 and (out is None or r.stdout.decode() == f"fn main() {{\n    let x = {out}\n}}\n") and run(["fmt", g, "--check"]).returncode == 0
               and run(["c", g]).stdout == run(["c", f]).stdout != b"", repr(r)[:400])
     for name, n, m, par in (("accesos, 499", 250, 249, False), ("accesos, 500", 250, 250, True), ("accesos, 800", 400, 400, True)):
-        r = run(["fmt", _g1_write(f"{d}/f.kilo", f"fn main() {{\n    let x = {acc(m, '(' + acc(n) + ')')}\n}}\n")])
-        check(f"g5/m4/{name}", r.returncode == 0 and (b"(s" in r.stdout) == par and run(["fmt", _g1_write(f"{d}/g.kilo", r.stdout), "--check"]).returncode == 0, repr(r)[:400])
+        r = run(["fmt", _g1_write(f"{d}/f.tnax", f"fn main() {{\n    let x = {acc(m, '(' + acc(n) + ')')}\n}}\n")])
+        check(f"g5/m4/{name}", r.returncode == 0 and (b"(s" in r.stdout) == par and run(["fmt", _g1_write(f"{d}/g.tnax", r.stdout), "--check"]).returncode == 0, repr(r)[:400])
 
 
 def g5_cli():
     """r5b m1-m4 y o5: la clave del principal, la carpeta borrada, Python sin módulos del proyecto, carpetas 0711 y --json sin archivo."""
     d = _g1_dir("g5cli")
-    _g1_write(f"{d}/p/main.kilo", 'import "a.kilo"\nfn main() { }\n')
-    _g1_write(f"{d}/p/a.kilo", 'import "main.kilo" as mm\npub fn f() -> Int { return 1 }\n')
-    _g1_write(f"{d}/p/lib/c1.kilo", 'import "lib/c2.kilo"\ntest fn t() { assert(true) }\n')
-    _g1_write(f"{d}/p/lib/c2.kilo", 'import "lib/c1.kilo"\npub fn f() -> Int { return 1 }\n')
+    _g1_write(f"{d}/p/main.tnax", 'import "a.tnax"\nfn main() { }\n')
+    _g1_write(f"{d}/p/a.tnax", 'import "main.tnax" as mm\npub fn f() -> Int { return 1 }\n')
+    _g1_write(f"{d}/p/lib/c1.tnax", 'import "lib/c2.tnax"\ntest fn t() { assert(true) }\n')
+    _g1_write(f"{d}/p/lib/c2.tnax", 'import "lib/c1.tnax"\npub fn f() -> Int { return 1 }\n')
     at = lambda f, l, chain: (f, l, 8, "K028", "ciclo de importaciones: " + chain)
     for f, cmd, root, opts, want in (
-            ("main.kilo", "check", [], [["--json"]], at("a.kilo", 1, "main.kilo -> a.kilo -> main.kilo")),
-            ("main.kilo", "run", [], [["--json"], ["--json", "--sanitize"], ["--mem-limit=64", "--json"], ["--json", "--debug"]], at("a.kilo", 1, "main.kilo -> a.kilo -> main.kilo")),
-            ("lib/c1.kilo", "test", ["--root", "."], [["--json"], ["--json", "--filter=t"], ["--filter=t", "--json", "--sanitize"]], at("lib/c2.kilo", 1, "lib/c1.kilo -> lib/c2.kilo -> lib/c1.kilo"))):
+            ("main.tnax", "check", [], [["--json"]], at("a.tnax", 1, "main.tnax -> a.tnax -> main.tnax")),
+            ("main.tnax", "run", [], [["--json"], ["--json", "--sanitize"], ["--mem-limit=64", "--json"], ["--json", "--debug"]], at("a.tnax", 1, "main.tnax -> a.tnax -> main.tnax")),
+            ("lib/c1.tnax", "test", ["--root", "."], [["--json"], ["--json", "--filter=t"], ["--filter=t", "--json", "--sanitize"]], at("lib/c2.tnax", 1, "lib/c1.tnax -> lib/c2.tnax -> lib/c1.tnax"))):
         for o in opts:
-            r = subprocess.run([*KILO, cmd, f, *root, *o], cwd=f"{d}/p", capture_output=True)
+            r = subprocess.run([*TENAXO, cmd, f, *root, *o], cwd=f"{d}/p", capture_output=True)
             j = _g1_json(r.stdout)
             check(f"g5/m1b/{cmd} {f} {o}", (os.path.normpath(j.get("file", "")), j.get("line"), j.get("col"), j.get("code"), j.get("message")) == want, repr(r.stdout))
     # m2: la carpeta actual ya no existe
     os.makedirs(f"{d}/ida")
-    for args, rc in ((["check", "x.kilo", "--root", "."], 2), (["test", "x.kilo", "--root", "."], 2), (["check", "x.kilo", "--root", d], 2), (["check", "x.kilo"], 1), (["fmt", "x.kilo"], 1), (["build", "x.kilo"], 1)):
+    for args, rc in ((["check", "x.tnax", "--root", "."], 2), (["test", "x.tnax", "--root", "."], 2), (["check", "x.tnax", "--root", d], 2), (["check", "x.tnax"], 1), (["fmt", "x.tnax"], 1), (["build", "x.tnax"], 1)):
         os.makedirs(f"{d}/ida", exist_ok=True)
-        r = subprocess.run(["sh", "-c", 'cd "$0" && rmdir "$0" && exec "$@"', f"{d}/ida", *KILO, *args], capture_output=True)
-        check(f"g5/m2b/{args}", r.returncode == rc and b"K900" not in r.stderr and b"Traceback" not in r.stderr and r.stderr.startswith(b"kilo: "), repr(r))
-    # m3: módulos plantados en la carpeta actual y en la de kilo.py
+        r = subprocess.run(["sh", "-c", 'cd "$0" && rmdir "$0" && exec "$@"', f"{d}/ida", *TENAXO, *args], capture_output=True)
+        check(f"g5/m2b/{args}", r.returncode == rc and b"K900" not in r.stderr and b"Traceback" not in r.stderr and r.stderr.startswith(b"tenaxo: "), repr(r))
+    # m3: módulos plantados en la carpeta actual y en la de tenaxo.py
     h, k = f"{d}/hostil", f"{d}/k"
-    _g1_write(f"{h}/p.kilo", "test fn a() { assert(true) }\nfn main() { print(7) }\n")
+    _g1_write(f"{h}/p.tnax", "test fn a() { assert(true) }\nfn main() { print(7) }\n")
     os.makedirs(k)
-    shutil.copy(KILO[1], f"{k}/kilo.py")
-    os.chmod(f"{k}/kilo.py", 0o755)
+    shutil.copy(TENAXO[1], f"{k}/tenaxo.py")
+    os.chmod(f"{k}/tenaxo.py", 0o755)
     std = sorted(n for n in sys.stdlib_module_names if n not in sys.builtin_module_names)
-    early = {"encodings", "sitecustomize", "usercustomize"}     # los carga Python antes de la primera línea: solo ./kilo.py se libra (SPEC §5.5)
+    early = {"encodings", "sitecustomize", "usercustomize"}     # los carga Python antes de la primera línea: solo ./tenaxo.py se libra (SPEC §5.5)
     hit = "import posix\nposix.write(2, b'PLANTADO ' + __name__.encode() + b'\\n')\nposix._exit(99)\n"
     lib = f"{sys.base_prefix}/{sys.platlibdir}/python%d.%d" % sys.version_info[:2]
     for n in std:
@@ -5978,56 +5978,56 @@ def g5_cli():
     base = {x: v for x, v in os.environ.items() if not x.startswith("PYTHON")}
     envs = [("PYTHONPATH vacía al principio", {"PYTHONPATH": ":/x"}), ("PYTHONPATH vacía al final", {"PYTHONPATH": "/x:"}), ("PYTHONPATH=.", {"PYTHONPATH": "."}), ("PYTHONPATH absoluta", {"PYTHONPATH": h}),
             ("PYTHONSTARTUP", {"PYTHONSTARTUP": f"{h}/json.py"}), ("PYTHONPYCACHEPREFIX", {"PYTHONPYCACHEPREFIX": f"{h}/pyc"}), ("PYTHONPYCACHEPREFIX relativa", {"PYTHONPYCACHEPREFIX": "pyc"}), ("nada", {})]
-    ways = [("python3 kilo.py", [sys.executable, f"{k}/kilo.py"]), ("./kilo.py", [f"{k}/kilo.py"])]
+    ways = [("python3 tenaxo.py", [sys.executable, f"{k}/tenaxo.py"]), ("./tenaxo.py", [f"{k}/tenaxo.py"])]
     for (en, env), (wn, way) in ((e, w) for e in envs for w in ways):
-        for args, out in ((["check", "p.kilo"], b"p.kilo: OK\n"), (["fmt", "p.kilo", "--check"], b"")) + (((["run", "p.kilo"], b"7\n"), (["test", "p.kilo"], None)) if en.endswith("principio") else ()):
+        for args, out in ((["check", "p.tnax"], b"p.tnax: OK\n"), (["fmt", "p.tnax", "--check"], b"")) + (((["run", "p.tnax"], b"7\n"), (["test", "p.tnax"], None)) if en.endswith("principio") else ()):
             r = subprocess.run([*way, *args], cwd=h, env=base | env, capture_output=True)
             check(f"g5/m3/{en}, {wn} {args[0]}", r.returncode == (1 if args[0] == "fmt" else 0) and b"PLANTADO" not in r.stderr and (out is None or args[0] == "fmt" or r.stdout == out), repr(r)[:400])
-    for n in sorted(early):             # y lo que solo cubre ./kilo.py
+    for n in sorted(early):             # y lo que solo cubre ./tenaxo.py
         _g1_write(f"{h}/{n}.py", hit)
     _g1_write(f"{h}/home/lib/python%d.%d/encodings/__init__.py" % sys.version_info[:2], hit)
     for en, env in [*envs[:4], ("PYTHONHOME", {"PYTHONHOME": f"{h}/home"}), ("PYTHONWARNINGS", {"PYTHONWARNINGS": "error::json.X", "PYTHONPATH": h}), ("PYTHONUSERBASE", {"PYTHONUSERBASE": h})]:
-        r = subprocess.run([f"{k}/kilo.py", "check", "p.kilo"], cwd=h, env=base | env, capture_output=True)
-        check(f"g5/m3/antes de la primera línea, {en}", r.returncode == 0 and r.stdout == b"p.kilo: OK\n", repr(r)[:400])
+        r = subprocess.run([f"{k}/tenaxo.py", "check", "p.tnax"], cwd=h, env=base | env, capture_output=True)
+        check(f"g5/m3/antes de la primera línea, {en}", r.returncode == 0 and r.stdout == b"p.tnax: OK\n", repr(r)[:400])
     # m4: basta el permiso de paso en la raíz y en las carpetas intermedias; sin él, el mensaje lo dice
     if os.geteuid() == 0 and shutil.which("setpriv"):
-        nt = tempfile.mkdtemp(prefix="kilo-nobody-", dir="/tmp")
+        nt = tempfile.mkdtemp(prefix="tenaxo-nobody-", dir="/tmp")
         try:
-            shutil.copy(KILO[1], f"{nt}/kilo.py")
-            _g1_write(f"{nt}/p/main.kilo", 'import "lib/a.kilo"\nfn main() { print(a.f()) }\n')
-            _g1_write(f"{nt}/p/lib/a.kilo", 'import "lib/sub/b.kilo"\npub fn f() -> Int { return b.f() }\n')
-            _g1_write(f"{nt}/p/lib/sub/b.kilo", "pub fn f() -> Int { return 1 }\n")
+            shutil.copy(TENAXO[1], f"{nt}/tenaxo.py")
+            _g1_write(f"{nt}/p/main.tnax", 'import "lib/a.tnax"\nfn main() { print(a.f()) }\n')
+            _g1_write(f"{nt}/p/lib/a.tnax", 'import "lib/sub/b.tnax"\npub fn f() -> Int { return b.f() }\n')
+            _g1_write(f"{nt}/p/lib/sub/b.tnax", "pub fn f() -> Int { return 1 }\n")
             for p in (nt, f"{nt}/p", f"{nt}/p/lib", f"{nt}/p/lib/sub"):
                 os.chmod(p, 0o755)
-            for p in ("p/main.kilo", "p/lib/a.kilo", "p/lib/sub/b.kilo", "kilo.py"):
+            for p in ("p/main.tnax", "p/lib/a.tnax", "p/lib/sub/b.tnax", "tenaxo.py"):
                 os.chmod(f"{nt}/{p}", 0o644)
             for name, sub, mode, want in (("raíz 0711", "p", 0o711, "OK"), ("lib 0711", "p/lib", 0o711, "OK"), ("sub 0711", "p/lib/sub", 0o711, "OK"), ("lib 0744", "p/lib", 0o744, "sin permiso de paso (x)"),
-                                          ("archivo 0600", "p/lib/a.kilo", 0o600, "sin permiso de lectura")):
+                                          ("archivo 0600", "p/lib/a.tnax", 0o600, "sin permiso de lectura")):
                 was = os.stat(f"{nt}/{sub}").st_mode & 0o777
                 os.chmod(f"{nt}/{sub}", mode)
-                r = subprocess.run(["setpriv", "--reuid=nobody", "--regid=65534", "--clear-groups", sys.executable, f"{nt}/kilo.py", "check", f"{nt}/p/main.kilo", "--json"], cwd="/", capture_output=True)
+                r = subprocess.run(["setpriv", "--reuid=nobody", "--regid=65534", "--clear-groups", sys.executable, f"{nt}/tenaxo.py", "check", f"{nt}/p/main.tnax", "--json"], cwd="/", capture_output=True)
                 os.chmod(f"{nt}/{sub}", was)
                 j = _g1_json(r.stdout)
                 check(f"g5/m4b/{name}", j.get("ok") if want == "OK" else j.get("code") == "K027" and want in j.get("message", ""), repr(r)[:400])
         finally:
             shutil.rmtree(nt, True)
     for cmd in ("check", "run", "test", "fmt", "c", "build"):
-        r = run([cmd, f"{d}/nohay.kilo", "--json"])
-        check(f"g5/o5/{cmd}", r.returncode == 1 and _g1_json(r.stdout).get("code") == "K000" and r.stderr.startswith(b"kilo: no se puede leer "), repr(r))
+        r = run([cmd, f"{d}/nohay.tnax", "--json"])
+        check(f"g5/o5/{cmd}", r.returncode == 1 and _g1_json(r.stdout).get("code") == "K000" and r.stderr.startswith(b"tenaxo: no se puede leer "), repr(r))
 
 
 def g2_doc():
     """o2 y o1: lo que dice la SPEC sobre la salida cerrada y sobre `build` es lo que pasa."""
     d = _g1_dir("g2doc")
-    f = _g1_write(f"{d}/f.kilo", "fn main() {\n    for i in 0..200000 { print(i) }\n}\n")
+    f = _g1_write(f"{d}/f.tnax", "fn main() {\n    for i in 0..200000 { print(i) }\n}\n")
     run(["build", f])
     r = subprocess.run(["bash", "-c", f"{d}/f | head -1; echo ${{PIPESTATUS[0]}}"], capture_output=True)
-    check("g2/o2/el programa avisa y sale con 74", r.stdout == b"0\n74\n" and r.stderr.decode() == "kilo: error al escribir la salida\n", repr(r))
-    g = _g1_write(f"{d}/g.kilo", "// relleno de cien columnas " + "x" * 70 + "\n" + "fn main() {\n" + "    // relleno de cien columnas %s\n" % ("y" * 60) * 6000 + "}\n")
-    r = subprocess.run(["bash", "-c", f'"$@" | head -1 >/dev/null; echo ${{PIPESTATUS[0]}}', "x", *KILO, "fmt", g], capture_output=True)
-    check("g2/o2/kilo.py calla y sale con 74", r.stdout == b"74\n" and r.stderr == b"", repr(r))
+    check("g2/o2/el programa avisa y sale con 74", r.stdout == b"0\n74\n" and r.stderr.decode() == "tenaxo: error al escribir la salida\n", repr(r))
+    g = _g1_write(f"{d}/g.tnax", "// relleno de cien columnas " + "x" * 70 + "\n" + "fn main() {\n" + "    // relleno de cien columnas %s\n" % ("y" * 60) * 6000 + "}\n")
+    r = subprocess.run(["bash", "-c", f'"$@" | head -1 >/dev/null; echo ${{PIPESTATUS[0]}}', "x", *TENAXO, "fmt", g], capture_output=True)
+    check("g2/o2/tenaxo.py calla y sale con 74", r.stdout == b"74\n" and r.stderr == b"", repr(r))
     spec = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
-    for frase in ("con la tubería cerrada, `kilo.py` no escribe mensaje; un programa compilado sí", "nunca se abre ni se modifica el archivo anterior"):
+    for frase in ("con la tubería cerrada, `tenaxo.py` no escribe mensaje; un programa compilado sí", "nunca se abre ni se modifica el archivo anterior"):
         check(f"g2/o2/SPEC «{frase[:40]}…»", frase in spec, "no está en SPEC.md")
 
 

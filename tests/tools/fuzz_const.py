@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Diferencial «expresión con literales» / «la misma con variables» / modelo exacto en Python (B1 de la auditoría global).
 
-Uso: fuzz_const.py SEMILLA N [--sanitize] [--kilo RUTA]
+Uso: fuzz_const.py SEMILLA N [--sanitize] [--tenaxo RUTA]
 Cada expresión (Int, Dec, Bool; literales en los límites de Int64 y de Dec, unarios anidados, paréntesis, + - * / %, comparaciones,
 and/or/not, round/int/dec/fmt_dec/text) se genera dos veces en el mismo programa: con sus literales escritos y con cada literal sustituido por
 una variable leída en ejecución (parse_int/parse_dec: el generador no puede plegar nada). Se coloca en un contexto al azar
@@ -229,10 +229,10 @@ fn pd(t: Text) -> Dec {
 def main(argv):
     global CTX
     seed, n = int(argv[1]), int(argv[2])
-    kilo = argv[argv.index("--kilo") + 1] if "--kilo" in argv else os.path.join(ROOT, "kilo.py")
+    tenaxo = argv[argv.index("--tenaxo") + 1] if "--tenaxo" in argv else os.path.join(ROOT, "tenaxo.py")
     san = ["--sanitize"] if "--sanitize" in argv else []
     r = random.Random(seed)
-    tmp = tempfile.mkdtemp(prefix="kilo-const-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-const-")
     diffs = aborts = k901 = done = 0
     per = 100
     norm = lambda b: re.sub(rb"l\xc3\xadnea \d+", b"L", b)
@@ -247,16 +247,16 @@ def main(argv):
             try:
                 want = (0, show(t, f()) + "\n", "")
             except Abort as e:
-                want = (70, "", f"kilo: error en L: {e}\n")
+                want = (70, "", f"tenaxo: error en L: {e}\n")
                 aborts += 1
             cases.append((a, want))
         src += "fn main() {\n    var k = 0\n    match read_line() {\n        Some(l) => { k = pi(l) }\n        None => { }\n    }\n"
         src += "".join(f"    if k == {2 * i} {{ a{i}() }}\n    if k == {2 * i + 1} {{ b{i}() }}\n" for i in range(len(cases))) + "}\n"
-        p = os.path.join(tmp, f"c{done}.kilo")
+        p = os.path.join(tmp, f"c{done}.tnax")
         with open(p, "w") as fh:
             fh.write(src)
         exe = p[:-5]
-        c = subprocess.run([sys.executable, kilo, "build", p, "-o", exe, *san], capture_output=True)
+        c = subprocess.run([sys.executable, tenaxo, "build", p, "-o", exe, *san], capture_output=True)
         if c.returncode:
             k901 += 1
             print(f"no compila (código {c.returncode}): {p}: {c.stderr.decode()[:300]}")

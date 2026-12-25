@@ -68,7 +68,7 @@ def term(s):
         return all(b and term(b[-1]) for b in (s[2], s[3]))
     return False
 
-# ---------------- emisión Kilo
+# ---------------- emisión Tenaxo
 def em_rhs(rhs):
     k = rhs[0]
     if k == "fill": return rhs[1]
@@ -283,11 +283,11 @@ def gen(seed, mode):
     fin = rnd.choice(["a", "b", "ok", "ok"])
     return (init, body, fin), g
 
-# KILO o KILO_TEST_TARGET: otra copia de kilo.py; si no, la de este mismo árbol
-KILO = (os.environ.get("KILO") or os.environ.get("KILO_TEST_TARGET")
-        or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "kilo.py"))
-def check(path, kilo=KILO):
-    p = subprocess.run(["python3", kilo, "check", path, "--json"], capture_output=True, text=True, timeout=120)
+# TENAXO o TENAXO_TEST_TARGET: otra copia de tenaxo.py; si no, la de este mismo árbol
+TENAXO = (os.environ.get("TENAXO") or os.environ.get("TENAXO_TEST_TARGET")
+        or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tenaxo.py"))
+def check(path, tenaxo=TENAXO):
+    p = subprocess.run(["python3", tenaxo, "check", path, "--json"], capture_output=True, text=True, timeout=120)
     try:
         j = json.loads(p.stdout.strip().splitlines()[0])
     except Exception:
@@ -299,7 +299,7 @@ def check(path, kilo=KILO):
 
 if __name__ == "__main__":
     out = sys.argv[1]; s0 = int(sys.argv[2]); N = int(sys.argv[3]); mode = sys.argv[4] if len(sys.argv) > 4 else "fn"
-    kilo = sys.argv[5] if len(sys.argv) > 5 else KILO
+    tenaxo = sys.argv[5] if len(sys.argv) > 5 else TENAXO
     os.makedirs(out, exist_ok=True)
     stats = {}
     bad = []
@@ -307,9 +307,9 @@ if __name__ == "__main__":
         prog, g = gen(seed, mode)
         src = emit(prog, g, mode)
         exp = oracle(prog)
-        p = f"{out}/p{seed}.kilo"
+        p = f"{out}/p{seed}.tnax"
         open(p, "w").write(src)
-        got, raw = check(p, kilo)
+        got, raw = check(p, tenaxo)
         verdict = "ok"
         if got not in ("OK", "K055"): verdict = "OTRO:" + got
         elif exp == "K055" and got == "OK": verdict = "FN"

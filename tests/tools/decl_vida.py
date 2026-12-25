@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """¿El análisis de vida (Liveness) y el generador (Gen) entienden lo mismo por cada nombre? (B1 de la auditoría global r4: `_`.)
 
-  decl_vida.py [--kilo RUTA] [ARCHIVO.kilo ...] [--semillas N] [--prop N] [--ver]
+  decl_vida.py [--tenaxo RUTA] [ARCHIVO.tnax ...] [--semillas N] [--prop N] [--ver]
 
 1. Declaraciones: lo que Gen.declare declara en cada función, test y lambda (nombre y posición) es exactamente lo que Liveness.declared y
    Liveness.arm_names dicen que declara cada instrucción (más los parámetros).
 2. Nombres únicos: se apunta a qué declaración llega cada lectura según los ámbitos del generador, se reescribe una copia del árbol con un
    nombre distinto por declaración y se repite el análisis. Con nombres únicos no puede confundir dos variables; por tanto, todo lo que el
    análisis del original permite ceder tiene que permitirlo también el de la copia. Si no, cede una variable que aún se lee.
-Programas: todos los .kilo de tests/ y ejemplos/, los de gen_prop.py y otros al azar con muy pocos nombres (`_` entre ellos) que se repiten
+Programas: todos los .tnax de tests/ y ejemplos/, los de gen_prop.py y otros al azar con muy pocos nombres (`_` entre ellos) que se repiten
 en patrones, for, lambdas, ramas, parámetros, funciones y tests. Código 1 si hay algún fallo."""
 import importlib.util, os, random, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,7 +16,7 @@ sys.path.insert(0, HERE)
 
 
 def load(path):
-    spec = importlib.util.spec_from_file_location("kilo_decl", path)
+    spec = importlib.util.spec_from_file_location("tenaxo_decl", path)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
@@ -279,7 +279,7 @@ class Pocos:
 def main(a):
     opt = lambda n, v: a[a.index(n) + 1] if n in a else v
     sys.setrecursionlimit(20000)
-    m = load(opt("--kilo", os.path.join(HERE, "..", "..", "kilo.py")))
+    m = load(opt("--tenaxo", os.path.join(HERE, "..", "..", "tenaxo.py")))
     c, bad, n, rej = Check(m), 0, 0, 0
 
     def one(name, src, path):
@@ -289,7 +289,7 @@ def main(a):
             c.stack.clear()
             try:
                 m.compile_src(src, path, tests=what)
-            except m.KiloError as e:
+            except m.TenaxoError as e:
                 if name.startswith("pocos") and "--ver" in a:
                     print(name, e.code, e.msg)
                 rej += 1
@@ -299,12 +299,12 @@ def main(a):
                 bad += 1
                 if bad <= 12:
                     print(f"FALLO {name} ({what}): " + " | ".join(dict.fromkeys(c.fails[:4])))
-    files = [x for i, x in enumerate(a) if x.endswith(".kilo") and a[i - 1] != "--kilo"]
+    files = [x for i, x in enumerate(a) if x.endswith(".tnax") and a[i - 1] != "--tenaxo"]
     solo = bool(files)
     if not files:
         for top in ("..", os.path.join("..", "..", "ejemplos")):
             for d, _, fs in os.walk(os.path.join(HERE, top)):
-                files += [os.path.join(d, f) for f in fs if f.endswith(".kilo")]
+                files += [os.path.join(d, f) for f in fs if f.endswith(".tnax")]
     for f in sorted(files):
         one(os.path.basename(f), open(f, "rb").read(), f)
     print(f"corpus: {n} compilaciones, {bad} con fallos, {rej} rechazadas")
@@ -315,7 +315,7 @@ def main(a):
                 fs, _ = gen_prop.program(s)
                 for f, x in fs.items():
                     open(os.path.join(d, f), "w", encoding="utf-8").write(x)
-                one(f"gen_prop {s}", fs["main.kilo"].encode(), os.path.join(d, "main.kilo"))
+                one(f"gen_prop {s}", fs["main.tnax"].encode(), os.path.join(d, "main.tnax"))
         n0, r0 = n, rej
         for s in range(int(opt("--semillas", "400"))):
             one(f"pocos {s}", Pocos(s).program().encode(), None)

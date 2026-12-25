@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rejilla de la relación pure fn / fn (M1 de la auditoría global) con un oráculo independiente del compilador.
 
-Uso: pure_grid.py [--kilo RUTA] [--sin-gcc]
+Uso: pure_grid.py [--tenaxo RUTA] [--sin-gcc]
 Para cada forma de tipo con funciones dentro (fn, List/Maybe/Result/Map de fn, fn como parámetro, como retorno, parámetro de un parámetro...)
 y cada par (tipo del valor, tipo esperado) que solo difiere en dónde pone `pure`, se comprueba en cada CONTEXTO del lenguaje si el
 compilador acepta. Oráculo: por POLARIDAD, sin recursión sobre la relación: se numeran los `pure` del tipo; en posición positiva
@@ -92,13 +92,13 @@ CTX = [
 
 
 def main(argv):
-    kilo = argv[argv.index("--kilo") + 1] if "--kilo" in argv else os.path.join(ROOT, "kilo.py")
-    sp = importlib.util.spec_from_file_location("kilo_grid", kilo)
+    tenaxo = argv[argv.index("--tenaxo") + 1] if "--tenaxo" in argv else os.path.join(ROOT, "tenaxo.py")
+    sp = importlib.util.spec_from_file_location("tenaxo_grid", tenaxo)
     K = importlib.util.module_from_spec(sp)
     sys.dont_write_bytecode = True
     sp.loader.exec_module(K)
     sys.setrecursionlimit(20000)
-    tmp = tempfile.mkdtemp(prefix="kilo-pure-")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-pure-")
     n = fails = 0
     good = {False: ["", ""], True: ["", ""]}
 
@@ -109,7 +109,7 @@ def main(argv):
         fn = f"fn t{i}(g: {G}, w: {W}, k: fn({W}) -> Int, kk: fn(fn({G}) -> Int) -> Int, b: Bool) {{\n    {txt(body)}\n}}\n"
         return mod, (fn if mod else d + fn), (d if mod else "")
 
-    main_p, mod_p = os.path.join(tmp, "main.kilo"), os.path.join(tmp, "m.kilo")
+    main_p, mod_p = os.path.join(tmp, "main.tnax"), os.path.join(tmp, "m.tnax")
     for sh in SHAPES:
         pol = slots(sh)
         top = text(sh, iter([p < 0 for p in pol]))
@@ -122,14 +122,14 @@ def main(argv):
                     want = {"sub": sub, "rev": rev, "sí": True}[exp]
                     n += 1
                     mod, m_src, x_src = program(decl, body, G, W, top, n)
-                    src = ('import "m.kilo"\n' if mod else "") + m_src + "fn main() { }\n"
+                    src = ('import "m.tnax"\n' if mod else "") + m_src + "fn main() { }\n"
                     if mod:
                         with open(mod_p, "w") as fh:
                             fh.write(x_src)
                     try:
                         K.compile_src(src.encode(), main_p)
                         got = True
-                    except K.KiloError as e:
+                    except K.TenaxoError as e:
                         got = False
                         if e.code not in ("K042", "K046", "K048", "K052", "K054", "K060"):
                             got = f"{e.code}: {e.msg}"
@@ -145,10 +145,10 @@ def main(argv):
     if "--sin-gcc" not in argv:
         for mod, (a, b) in good.items():
             with open(main_p, "w") as fh:
-                fh.write(('import "m.kilo"\n' if mod else "") + a + "fn main() { print(1) }\n")
+                fh.write(('import "m.tnax"\n' if mod else "") + a + "fn main() { print(1) }\n")
             with open(mod_p, "w") as fh:
                 fh.write(b)
-            r = subprocess.run([sys.executable, kilo, "run", main_p], capture_output=True)
+            r = subprocess.run([sys.executable, tenaxo, "run", main_p], capture_output=True)
             if r.returncode or r.stdout != b"1\n":
                 fails += 1
                 print("FALLO gcc:", r.returncode, r.stderr.decode()[:400])

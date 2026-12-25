@@ -13,7 +13,7 @@ fn dos[T](x: T, f: fn(T) -> Result[Int]) -> Result[Int] {
 }
 
 fn main(ctx: Ctx) {
-    let app = App { ctx: ctx, nombre: "kilo" }
+    let app = App { ctx: ctx, nombre: "tenaxo" }
     let f = fn(q: Text) -> Result[Int] { return saluda(app, q) }
     match dos("ana", f) {
         Ok(n) => {

@@ -1,5 +1,5 @@
 // Procesa un CSV de un directorio capa y escribe un resumen en otro.
-//   kilo.py run ejemplos/io_csv.kilo --allow write --allow read:ejemplos/datos --allow write:SALIDA   (SALIDA debe existir; datos de ejemplo: ejemplos/datos/cartera.csv)
+//   tenaxo.py run ejemplos/io_csv.tnax --allow write --allow read:ejemplos/datos --allow write:SALIDA   (SALIDA debe existir; datos de ejemplo: ejemplos/datos/cartera.csv)
 // DATOS/cartera.csv: líneas "TICKER,cantidad,precio". Admite texto UTF-8 (SOCIÉTÉ,2,3.0): read_file ya devuelve
 // solo UTF-8 válido (si el archivo tiene bytes no válidos es Err K093, no un aborto), y como en UTF-8 los bytes
 // de ',' (44) y '\n' (10) nunca aparecen dentro de un carácter de varios bytes, se corta justo en ellos: byte_at

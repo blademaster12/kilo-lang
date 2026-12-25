@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generador dirigido por tipos para la regla de propiedad de temporales (SPEC §5.4; auditoría global r2, M1/m1).
 
-program(seed) -> {archivo: texto} (main.kilo y, a veces, m.kilo). Mezcla structs (anidados), enums, List, Map, Text, lambdas con
+program(seed) -> {archivo: texto} (main.tnax y, a veces, m.tnax). Mezcla structs (anidados), enums, List, Map, Text, lambdas con
 capturas, módulos, `?`, retornos tempranos, recursión (propia y mutua), match, for/while y temporales de todas esas formas en
 cualquier posición, y actualizaciones en el sitio anidadas: `x = push|set|put|remove(x, …)` cuyo argumento lleva lambdas o genéricas que a
 su vez actualizan lo suyo, a 1–3 niveles (B1 de la auditoría global r3), y dos «trampas» fijas por programa (traps; auditoría global r4). No calcula el resultado: se compara con la misma versión sin cesión («copia siempre») y con --sanitize.
@@ -638,12 +638,12 @@ class G:
                 m += self.function(n, ps, rt, "pub ")
                 self.fns.append((n, ps, rt))
             r, rf = self.recursive("m.", "pub ")
-            files["m.kilo"] = m + r
+            files["m.tnax"] = m + r
             recs += rf
             self.fns = [("m." + n, ps, rt) for n, ps, rt in self.fns]
             self.mod = "m."
             self.hit("módulo")
-            src = 'import "m.kilo"\n' + self.caps()
+            src = 'import "m.tnax"\n' + self.caps()
         else:
             src = ("" if self.mini else TYPES) + self.caps()
         for _ in range(R.randint(0, 1) if self.mini else 1 if self.small else R.randint(2, 5)):
@@ -663,7 +663,7 @@ class G:
         for _ in range(R.randint(1, 2)):
             body += self.nested_stmts([], "    ")[0]
         src += GENERIC + self.traps()
-        files["main.kilo"] = src + "fn main() {\n    trampa()\n" + "\n".join(body) + "\n}\n"
+        files["main.tnax"] = src + "fn main() {\n    trampa()\n" + "\n".join(body) + "\n}\n"
         return {f: self.prune(x) for f, x in files.items()}
 
     @staticmethod

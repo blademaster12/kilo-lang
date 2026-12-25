@@ -13,6 +13,6 @@ pure fn fib(n: Int) -> Int {
 }
 
 fn main() {
-    print("fib 93 no cabe en 64 bits; Kilo para en vez de dar basura:")
+    print("fib 93 no cabe en 64 bits; Tenaxo para en vez de dar basura:")
     print(fib(93))
 }

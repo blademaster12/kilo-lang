@@ -1,1 +1,1 @@
-{"code":70,"stderr":"kilo: error en línea 4: desbordamiento en - (Int)","stdout":"-9223372036854775808\n9223372036854775807\n"}
+{"code":70,"stderr":"tenaxo: error en línea 4: desbordamiento en - (Int)","stdout":"-9223372036854775808\n9223372036854775807\n"}

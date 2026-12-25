@@ -1,7 +1,7 @@
-// Funding cada 8 h -> APR anual, repartido en módulos (ejemplos/finanzas/{main,csv,apr}.kilo).
-// Las tres primeras líneas son las de ejemplos/funding.kilo; esta versión añade una cuarta (el APR de 0.0002, de apr.kilo). Se ejecuta con: kilo.py run ejemplos/finanzas/main.kilo
-import "csv.kilo"
-import "apr.kilo"
+// Funding cada 8 h -> APR anual, repartido en módulos (ejemplos/finanzas/{main,csv,apr}.tnax).
+// Las tres primeras líneas son las de ejemplos/funding.tnax; esta versión añade una cuarta (el APR de 0.0002, de apr.tnax). Se ejecuta con: tenaxo.py run ejemplos/finanzas/main.tnax
+import "csv.tnax"
+import "apr.tnax"
 
 fn main() {
     let datos = "BTC,0.0001\nMOVR, -0.01641\n"

@@ -19,7 +19,7 @@ import itertools, json, os, random, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-KILO = [sys.executable, os.environ.get("K55_KILO") or os.path.join(ROOT, "kilo.py")]
+TENAXO = [sys.executable, os.environ.get("K55_TENAXO") or os.path.join(ROOT, "tenaxo.py")]
 
 # operaciones de E/S por tipo de Result: (llamada, relleno Ok)
 OPS = {
@@ -31,9 +31,9 @@ CHK = {"Int": "chk_Int", "Text": "chk_Text", "Maybe[Text]": "chk_Maybe"}
 
 
 def check(src, tmpdir, name):
-    p = os.path.join(tmpdir, name + ".kilo")
+    p = os.path.join(tmpdir, name + ".tnax")
     open(p, "w").write(src)
-    r = subprocess.run(KILO + ["check", p, "--json"], capture_output=True, timeout=60)
+    r = subprocess.run(TENAXO + ["check", p, "--json"], capture_output=True, timeout=60)
     try:
         j = json.loads(r.stdout)
     except Exception:

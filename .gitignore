@@ -1,10 +1,10 @@
 __pycache__/
 *.pyc
-# binaries produced by `kilo build`
+# binaries produced by `tenaxo build`
 /ejemplos/*
-!/ejemplos/*.kilo
+!/ejemplos/*.tnax
 !/ejemplos/datos/
 !/ejemplos/finanzas/
 /ejemplos/finanzas/*
-!/ejemplos/finanzas/*.kilo
+!/ejemplos/finanzas/*.tnax
 .*.tmp

@@ -7,9 +7,9 @@ el elemento que contiene la lista), `?`, `match` con enlaces, `fold`/`map`/`filt
 lambdas que capturan, bucles donde la variable se lee en la siguiente iteración, `x = x`, `x = y`, Map de
 listas, `f(xs, xs)`, `push(xs, S{kids: xs})`. Imprime huellas de todas las variables y de las fotos `let`.
 
-Uso como biblioteca: program(seed, steps) -> texto Kilo. Uso directo (diferencial):
-    gen_mover.py DESDE HASTA [PASOS] --ref REF.py [--kilo kilo.py] [--dir carpeta] [--sanitize]
-compara la salida y el código de `kilo run` (con --sanitize si se pide) contra `REF run` (una versión que
+Uso como biblioteca: program(seed, steps) -> texto Tenaxo. Uso directo (diferencial):
+    gen_mover.py DESDE HASTA [PASOS] --ref REF.py [--tenaxo tenaxo.py] [--dir carpeta] [--sanitize]
+compara la salida y el código de `tenaxo run` (con --sanitize si se pide) contra `REF run` (una versión que
 copia siempre). Sale con 1 si hay alguna diferencia.
 """
 import os, random, subprocess, sys
@@ -298,20 +298,20 @@ def run(cmd, timeout=180):
 def main(argv):
     a, b = int(argv[1]), int(argv[2])
     steps = int(argv[3]) if len(argv) > 3 and not argv[3].startswith("--") else 25
-    opt = {argv[i]: argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ("--ref", "--kilo", "--dir")}
+    opt = {argv[i]: argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ("--ref", "--tenaxo", "--dir")}
     san = ["--sanitize"] if "--sanitize" in argv else []
-    kilo = opt.get("--kilo", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "kilo.py"))
-    ref, d = opt["--ref"], opt.get("--dir", "/tmp/kilo-mover")
+    tenaxo = opt.get("--tenaxo", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tenaxo.py"))
+    ref, d = opt["--ref"], opt.get("--dir", "/tmp/tenaxo-mover")
     os.makedirs(d, exist_ok=True)
     from concurrent.futures import ThreadPoolExecutor
 
     def one(seed):
-        f = os.path.join(d, f"m{seed}.kilo")
+        f = os.path.join(d, f"m{seed}.tnax")
         open(f, "w").write(program(seed, steps))
         rr, ro, re_ = run(["python3", ref, "run", f, "--mem-limit=512"])
         if rr in (1, 3):
             return seed, "COMPILA-REF", rr, re_[:300]
-        ra, oa, ea = run(["python3", kilo, "run", f, "--mem-limit=512", *san])
+        ra, oa, ea = run(["python3", tenaxo, "run", f, "--mem-limit=512", *san])
         if (ra, oa) != (rr, ro):
             return seed, "DIF", (rr, ra), (ro[-200:], oa[-200:], ea[-300:])
         return seed, "OK", rr, ""

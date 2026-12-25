@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Valida gen_prop.py: cada mutante de kilo.py rompe la regla de propiedad en un sitio; prop_diff.py debe encontrarlo.
+"""Valida gen_prop.py: cada mutante de tenaxo.py rompe la regla de propiedad en un sitio; prop_diff.py debe encontrarlo.
   prop_mutantes.py [SEMILLAS] [--dir CARPETA] [--solo N]"""
 import os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = open(os.path.join(HERE, "..", "..", "kilo.py"), encoding="utf-8").read()
+SRC = open(os.path.join(HERE, "..", "..", "tenaxo.py"), encoding="utf-8").read()
 M = [
     ("temporal cedido sin anular", '            return f"{c} = {self.zero(t)};"\n        key', '            return f"(void){c};"\n        key'),
     ("variable cedida sin anular", 'return f"{c} = {self.zero(t)};" if self.own_var_c(node["name"]) == c else None', 'return f"(void){c};" if self.own_var_c(node["name"]) == c else None'),
@@ -36,7 +36,7 @@ M = [
 
 def main(a):
     n = a[0] if a and a[0].isdigit() else "150"
-    d = a[a.index("--dir") + 1] if "--dir" in a else "/tmp/kilo-mut"
+    d = a[a.index("--dir") + 1] if "--dir" in a else "/tmp/tenaxo-mut"
     solo = int(a[a.index("--solo") + 1]) if "--solo" in a else None
     os.makedirs(d, exist_ok=True)
     vivos = 0
@@ -47,7 +47,7 @@ def main(a):
         p = os.path.join(d, f"mut{i}.py")
         open(p, "w", encoding="utf-8").write(SRC.replace(old, new))
         t = time.time()
-        r = subprocess.run([sys.executable, os.path.join(HERE, "prop_diff.py"), "0", n, "--kilo", p, "--ref", os.path.join(HERE, "..", "..", "kilo.py"),
+        r = subprocess.run([sys.executable, os.path.join(HERE, "prop_diff.py"), "0", n, "--tenaxo", p, "--ref", os.path.join(HERE, "..", "..", "tenaxo.py"),
                             "--dir", os.path.join(d, "p"), "--modo", "san", "--para"], capture_output=True, text=True)
         hit = [l for l in r.stdout.splitlines() if l.startswith(("DIF", "GCC"))]
         vivos += not hit

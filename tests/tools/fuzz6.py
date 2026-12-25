@@ -3,9 +3,9 @@
 # interpolación (Int, Text, List[Text], Maybe), comparaciones, sort/sort_by de textos (0..7 elementos),
 # Map[Text, Int] (put/get/has/remove/keys/len), byte_at/char_len con índices de borde, funciones con Text.
 import random, subprocess, sys, os
-# KILO o KILO_TEST_TARGET: otra copia de kilo.py; si no, la de este mismo árbol
-K = (os.environ.get("KILO") or os.environ.get("KILO_TEST_TARGET")
-     or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "kilo.py"))
+# TENAXO o TENAXO_TEST_TARGET: otra copia de tenaxo.py; si no, la de este mismo árbol
+K = (os.environ.get("TENAXO") or os.environ.get("TENAXO_TEST_TARGET")
+     or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tenaxo.py"))
 ALPH = ["a", "b", "z", "é", "€", "𝄞", "\"", "\\", "\n", "\t", "\r", "\0", "(", "\x7f", "0", " ", "ñ", "ß", "😀", "\x01", "ÿ", "日"]
 NV = 6
 I64MAX = 2**63 - 1
@@ -211,7 +211,7 @@ def gen(seed):
     return HDR + "\n".join(L) + "\n", b"".join(x + b"\n" for x in out)
 
 def run(src, exp, d, san):
-    p = os.path.join(d, "f.kilo"); open(p, "w").write(src)
+    p = os.path.join(d, "f.tnax"); open(p, "w").write(src)
     args = ["python3", K, "run", p] + (["--sanitize"] if san else [])
     res = subprocess.run(args, capture_output=True, timeout=300)
     return res.returncode == 0 and res.stdout == exp, res
@@ -227,7 +227,7 @@ if __name__ == "__main__":
             if not ok:
                 bad += 1
                 if b"K901" in res.stderr: k901 += 1
-                open(os.path.join(d, f"bad_{s}_{int(san)}.kilo"), "w").write(src)
+                open(os.path.join(d, f"bad_{s}_{int(san)}.tnax"), "w").write(src)
                 open(os.path.join(d, f"bad_{s}_{int(san)}.exp"), "wb").write(exp)
                 open(os.path.join(d, f"bad_{s}_{int(san)}.got"), "wb").write(res.stdout + b"\n--stderr--\n" + res.stderr)
                 print("FALLO", s, san, res.returncode, res.stderr[:300], file=sys.stderr, flush=True)

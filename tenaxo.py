@@ -1,19 +1,19 @@
 #!/usr/bin/env -S python3 -I -S
-"""Kilo v0.3 (H1-H8) - compilador de Kilo a C (binario nativo endurecido).
+"""Tenaxo v0.3.1 (H1-H8) - compilador de Tenaxo a C (binario nativo endurecido).
 
 Uso:
-  kilo.py run   archivo.kilo [--allow CAP]... [-- ARG...]   compila y ejecuta (CAP: read, write, stderr, args, clock,
+  tenaxo.py run   archivo.tnax [--allow CAP]... [-- ARG...]   compila y ejecuta (CAP: read, write, stderr, args, clock,
                                        read:DIR, write:DIR; ARG... son los argumentos del programa, solo visibles con --allow args)
-  kilo.py build archivo.kilo [-o x]    compila a binario nativo
-  kilo.py check archivo.kilo [--json]  solo comprueba (humanos o IAs)
-  kilo.py c     archivo.kilo           muestra el C generado
-  kilo.py fmt   archivo.kilo [--check] [--write]   formatea (stdout; --check: código 1 si cambiaría; --write: atómico)
-  kilo.py test  archivo.kilo [--allow CAP]... [--filter=TEXTO]   ejecuta los `test fn` (un proceso por test)
-  kilo.py check|test DIR/lib/m.kilo --root DIR   el archivo es un módulo del proyecto DIR: sus `import` se buscan desde DIR
+  tenaxo.py build archivo.tnax [-o x]    compila a binario nativo
+  tenaxo.py check archivo.tnax [--json]  solo comprueba (humanos o IAs)
+  tenaxo.py c     archivo.tnax           muestra el C generado
+  tenaxo.py fmt   archivo.tnax [--check] [--write]   formatea (stdout; --check: código 1 si cambiaría; --write: atómico)
+  tenaxo.py test  archivo.tnax [--allow CAP]... [--filter=TEXTO]   ejecuta los `test fn` (un proceso por test)
+  tenaxo.py check|test DIR/lib/m.tnax --root DIR   el archivo es un módulo del proyecto DIR: sus `import` se buscan desde DIR
 Opciones: --sanitize (ASan+UBSan, para pruebas), --mem-limit=MB (16..1024, por defecto 1024; solo run, build y test),
           --debug (con run, build y test: muestra la salida de gcc si falla el C generado y los avisos de gcc que no son error), --json (todos los subcomandos)
-Códigos de salida: 0 bien; 1 error de compilación o test fallido; 2 uso incorrecto; 3 fallo interno de Kilo; 69 falta algo en el equipo (K903: gcc,
-          carpeta temporal); 70 error de ejecución; 74 no se pudo escribir la salida; 75 programa muerto por una señal; 128+N señal N a kilo.py. SPEC §6.
+Códigos de salida: 0 bien; 1 error de compilación o test fallido; 2 uso incorrecto; 3 fallo interno de Tenaxo; 69 falta algo en el equipo (K903: gcc,
+          carpeta temporal); 70 error de ejecución; 74 no se pudo escribir la salida; 75 programa muerto por una señal; 128+N señal N a tenaxo.py. SPEC §6.
 """
 import _signal, posix, sys
 
@@ -21,7 +21,7 @@ import _signal, posix, sys
 def _early(sig, _frame):
     """(m6 de la auditoría global r2) Señal mientras aún se cargan los módulos: no hay hijos ni temporales, se sale sin más."""
     try:
-        posix.write(2, f"kilo: interrumpido por la señal {sig}\n".encode())
+        posix.write(2, f"tenaxo: interrumpido por la señal {sig}\n".encode())
     except OSError:
         pass
     posix._exit(128 + sig)
@@ -34,9 +34,9 @@ if __name__ == "__main__":      # lo primero que se ejecuta: ni una importación
 
 
 def _std_only():
-    """(r5) Solo se importa de la biblioteca estándar: ni de la carpeta de kilo.py, ni de PYTHONPATH (una entrada vacía o relativa es la
-    carpeta actual: un `json.py` del proyecto se ejecutaría al compilarlo), ni un .pyc de PYTHONPYCACHEPREFIX. `./kilo.py` ya arranca con
-    -I -S; con `python3 kilo.py`, lo que Python carga antes de esta línea no está en manos de Kilo (SPEC §5.5)."""
+    """(r5) Solo se importa de la biblioteca estándar: ni de la carpeta de tenaxo.py, ni de PYTHONPATH (una entrada vacía o relativa es la
+    carpeta actual: un `json.py` del proyecto se ejecutaría al compilarlo), ni un .pyc de PYTHONPYCACHEPREFIX. `./tenaxo.py` ya arranca con
+    -I -S; con `python3 tenaxo.py`, lo que Python carga antes de esta línea no está en manos de Tenaxo (SPEC §5.5)."""
     ver = "python%d.%d" % sys.version_info[:2]
     dirs = [f"{p}/{lib}" for p in (sys.base_prefix, sys.base_exec_prefix) for lib in (sys.platlibdir, "lib")]
     std = {f"{d}/{x}" for d in dirs for x in (ver, ver + "/lib-dynload", "python%d%d.zip" % sys.version_info[:2])}
@@ -46,7 +46,7 @@ def _std_only():
     sys.pycache_prefix = None
     keep = [p for p in sys.path if p in std]
     if not any(not p.endswith((".zip", "/lib-dynload")) for p in keep):
-        posix.write(2, "kilo: no se encuentra la biblioteca estándar de Python (¿PYTHONHOME?); usa ./kilo.py o python3 -I kilo.py\n".encode())
+        posix.write(2, "tenaxo: no se encuentra la biblioteca estándar de Python (¿PYTHONHOME?); usa ./tenaxo.py o python3 -I tenaxo.py\n".encode())
         posix._exit(69)
     sys.path[:] = keep
 
@@ -56,7 +56,7 @@ if __name__ == "__main__":      # antes de la primera importación que no es int
 
 import json, os, re, subprocess, tempfile
 
-VERSION = "0.3"
+VERSION = "0.3.1"
 DEC_SCALE = 10 ** 12
 DEC_DIGITS = 12
 INT_MAX = 2 ** 63 - 1
@@ -75,7 +75,7 @@ RESERVED = {"None", "Some", "Ok", "Err", "print", "read_line", "text", "dec", "i
             "push", "set", "parse_int", "parse_dec", "round", "main"}
 
 
-class KiloError(Exception):
+class TenaxoError(Exception):
     def __init__(self, code, msg, line, col, hint=""):
         super().__init__(msg)
         self.code, self.msg, self.line, self.col, self.hint = code, msg, line, col, hint
@@ -116,7 +116,7 @@ def decode_raw(raw, tok):
         if ch == "\\":
             nxt = raw[i + 1]
             if nxt not in ESCAPES:
-                raise KiloError("K014", f"escape de texto no válido '\\{nxt}'", tok.line, tok.col,
+                raise TenaxoError("K014", f"escape de texto no válido '\\{nxt}'", tok.line, tok.col,
                                 "escapes permitidos: \\n \\t \\r \\0 \\\\ \\\" y \\(expresión) para interpolar")
             out.append(ESCAPES[nxt])
             i += 2
@@ -135,16 +135,16 @@ def lex(src, base=0, comments=None):
     cnt = [0, comments]      # cnt[1]: (H8, fmt) lista donde se recogen los comentarios (línea, columna, texto, ¿solo en su línea?)
     toks, _, _, _ = _lex_run(src, 0, 1 + base, 0, 0, cnt)
     if cnt[0] > MAX_TOKENS:
-        raise KiloError("K024", f"programa demasiado grande ({cnt[0]} piezas; máximo {MAX_TOKENS})", 1 + base, 1,
+        raise TenaxoError("K024", f"programa demasiado grande ({cnt[0]} piezas; máximo {MAX_TOKENS})", 1 + base, 1,
                         "divídelo en programas más pequeños")
     return toks
 
 
 CHAR_HINTS = {"!": "la negación es `not x` y «distinto» es `!=`", "&": "el «y» lógico es `and` (no `&&`)", "|": "el «o» lógico es `or` (no `||`)",
-              ";": "Kilo no usa `;`: una instrucción por línea", "'": "los textos van entre comillas dobles: \"así\"",
-              "#": "los comentarios empiezan con `//`", "~": "Kilo no tiene operadores de bits", "^": "Kilo no tiene operadores de bits",
+              ";": "Tenaxo no usa `;`: una instrucción por línea", "'": "los textos van entre comillas dobles: \"así\"",
+              "#": "los comentarios empiezan con `//`", "~": "Tenaxo no tiene operadores de bits", "^": "Tenaxo no tiene operadores de bits",
               "\\": "la barra invertida solo vale dentro de un texto entre comillas", "`": "los textos van entre comillas dobles: \"así\"",
-              "@": "Kilo no usa `@`", "$": "Kilo no usa `$`"}
+              "@": "Tenaxo no usa `@`", "$": "Tenaxo no usa `$`"}
 
 
 def _lex_string(src, pos, line, lstart, depth, cnt):
@@ -152,9 +152,9 @@ def _lex_string(src, pos, line, lstart, depth, cnt):
     \\(expr) lleva sus piezas en tok.parts; las expresiones se tokenizan aquí, una sola vez (coste lineal)."""
     col = pos - lstart + 1
     if depth > MAX_INTERP_DEPTH:
-        raise KiloError("K016", f"textos con interpolación anidados a más de {MAX_INTERP_DEPTH} niveles", line, col,
+        raise TenaxoError("K016", f"textos con interpolación anidados a más de {MAX_INTERP_DEPTH} niveles", line, col,
                         "calcula el valor antes con let")
-    unclosed = KiloError("K015", "texto sin cerrar (falta la comilla final en esta línea)", line, col)
+    unclosed = TenaxoError("K015", "texto sin cerrar (falta la comilla final en esta línea)", line, col)
     i, seg, parts, n = pos + 1, pos + 1, [], len(src)
     while True:
         if i >= n or src[i] == "\n":
@@ -169,10 +169,10 @@ def _lex_string(src, pos, line, lstart, depth, cnt):
                 parts.append(("lit", src[seg:i]))
                 sub, i, _, _ = _lex_run(src, i + 2, line, lstart, depth + 1, cnt)
                 if cnt[0] > MAX_TOKENS:     # se señala el texto que cruza el límite, no la línea 1
-                    raise KiloError("K024", f"programa demasiado grande ({cnt[0]} piezas; máximo {MAX_TOKENS})", line, col,
+                    raise TenaxoError("K024", f"programa demasiado grande ({cnt[0]} piezas; máximo {MAX_TOKENS})", line, col,
                                     "divídelo en programas más pequeños")
                 if i >= n or src[i] != ")":
-                    raise KiloError("K015", "interpolación sin cerrar (falta el ')' en esta línea)", line, col)
+                    raise TenaxoError("K015", "interpolación sin cerrar (falta el ')' en esta línea)", line, col)
                 parts.append(("expr", sub))
                 i += 1
                 seg = i
@@ -205,8 +205,8 @@ def _lex_run(src, pos, line, lstart, depth, cnt):
         m = TOKEN_RE.match(src, pos)
         if not m:
             ch = src[pos]
-            raise KiloError("K001", f"carácter no válido {ch!r}", line, col,
-                            CHAR_HINTS.get(ch, "Kilo solo acepta letras ASCII, números, operadores y texto entre comillas"))
+            raise TenaxoError("K001", f"carácter no válido {ch!r}", line, col,
+                            CHAR_HINTS.get(ch, "Tenaxo solo acepta letras ASCII, números, operadores y texto entre comillas"))
         kind, val = m.lastgroup, m.group()
         if kind == "nl":
             toks.append(Tok("nl", "\n", line, col))
@@ -346,10 +346,10 @@ def did_you_mean(word, cands):
 
 
 def dym_hint(word, cands, base="", foreign=True):
-    """Texto de ayuda con «¿quisiste decir …?» (y, si es un hábito de otro lenguaje, la forma de Kilo)."""
+    """Texto de ayuda con «¿quisiste decir …?» (y, si es un hábito de otro lenguaje, la forma de Tenaxo)."""
     parts = [base] if base else []
     if foreign and word in FOREIGN:
-        parts.append(f"en Kilo: {FOREIGN[word]}" if not FOREIGN[word].startswith("assert") else FOREIGN[word])
+        parts.append(f"en Tenaxo: {FOREIGN[word]}" if not FOREIGN[word].startswith("assert") else FOREIGN[word])
     sug = did_you_mean(word, cands)
     if sug:
         parts.append("¿quisiste decir " + " o ".join(f"'{x}'" for x in sug) + "?")
@@ -361,7 +361,7 @@ def node(**kw):
     d = 1 + max((k["d"] for k in kids), default=0)
     if d > MAX_AST_DEPTH:
         tok = kw["tok"]
-        raise KiloError("K016", f"expresión demasiado profunda (máximo {MAX_AST_DEPTH} niveles)", tok.line, tok.col,
+        raise TenaxoError("K016", f"expresión demasiado profunda (máximo {MAX_AST_DEPTH} niveles)", tok.line, tok.col,
                         "divídela en varias variables")
     kw["d"] = d
     return kw
@@ -374,14 +374,14 @@ def discards(name):
 
 
 class Block(list):
-    """Lista de instrucciones de un bloque `{ ... }` con las líneas de sus llaves (H8: las usa `kilo fmt` para ubicar comentarios)."""
+    """Lista de instrucciones de un bloque `{ ... }` con las líneas de sus llaves (H8: las usa `tenaxo fmt` para ubicar comentarios)."""
     ol = cl = 0
 
 
 class Parser:
     def __init__(self, toks, ctx=None, table=None, skeleton=False, fmt_aliases=None):
         self.t, self.i, self.depth = toks, 0, 0
-        # (H8) fmt_aliases: nombres de módulo importados por este archivo. Modo `kilo fmt`: `alias.nombre` no se resuelve ni se
+        # (H8) fmt_aliases: nombres de módulo importados por este archivo. Modo `tenaxo fmt`: `alias.nombre` no se resuelve ni se
         # renombra (el nodo lleva el nombre tal como se escribió: "alias.nombre"), no se consulta ningún otro archivo.
         self.fmt = fmt_aliases is not None
         self.blockctx = False       # (fmt) dentro de la condición/sujeto de un if/while/match/for: `alias.T {}` es un bloque
@@ -433,14 +433,14 @@ class Parser:
     def expect(self, val, hint=""):
         tok = self.peek()
         if tok.val != val or tok.kind not in ("op", "kw"):
-            raise KiloError("K002", f"se esperaba '{val}' y llegó '{tok.val.strip() or 'fin de línea/archivo'}'",
+            raise TenaxoError("K002", f"se esperaba '{val}' y llegó '{tok.val.strip() or 'fin de línea/archivo'}'",
                             tok.line, tok.col, hint)
         return self.next()
 
     def name(self, what="un nombre"):
         tok = self.peek()
         if tok.kind != "name":
-            raise KiloError("K003", f"se esperaba {what} y llegó '{tok.val.strip() or 'fin de línea/archivo'}'",
+            raise TenaxoError("K003", f"se esperaba {what} y llegó '{tok.val.strip() or 'fin de línea/archivo'}'",
                             tok.line, tok.col)
         return self.next()
 
@@ -450,11 +450,11 @@ class Parser:
         if pat and discards(tok.val):
             return tok
         if self.in_test and tok.val in ("assert", "assert_eq"):
-            raise KiloError("K023", f"'{tok.val}' está reservado dentro de un `test fn` y no puede usarse como nombre de variable",
+            raise TenaxoError("K023", f"'{tok.val}' está reservado dentro de un `test fn` y no puede usarse como nombre de variable",
                             tok.line, tok.col, "elige otro nombre")
         if (tok.val in RESERVED or tok.val in self.structs or tok.val in self.enum_names or tok.val in self.variant_names
                 or (self.io and tok.val in IO_FNS) or tok.val in self.own or tok.val in self.aliases):
-            raise KiloError("K023", f"'{tok.val}' está reservado y no puede usarse como nombre de variable",
+            raise TenaxoError("K023", f"'{tok.val}' está reservado y no puede usarse como nombre de variable",
                             tok.line, tok.col, "elige otro nombre")
         return tok
 
@@ -462,7 +462,7 @@ class Parser:
         self.depth += weight
         if self.depth > MAX_DEPTH:
             tok = self.peek()
-            raise KiloError("K016", f"anidamiento demasiado profundo (máximo {MAX_DEPTH} niveles de bloques/expresiones)", tok.line, tok.col,
+            raise TenaxoError("K016", f"anidamiento demasiado profundo (máximo {MAX_DEPTH} niveles de bloques/expresiones)", tok.line, tok.col,
                             "divide el código en bloques y funciones más pequeñas")
 
     def leave(self, weight=1):
@@ -483,7 +483,7 @@ class Parser:
         if tok.val in self.aliases:
             kind, internal, ntok = self.qualified(tok)
             if kind not in ("struct", "enum", "any"):
-                raise KiloError("K004", f"'{tok.val}.{ntok.val}' no es un tipo", ntok.line, ntok.col)
+                raise TenaxoError("K004", f"'{tok.val}.{ntok.val}' no es un tipo", ntok.line, ntok.col)
             self.leave()
             return ("Struct", internal, tok)
         if tok.val in GENERICS2:
@@ -510,23 +510,23 @@ class Parser:
         del nombre). K077 no existe, K078 es privado."""
         if self.fmt:
             if not self.at("."):
-                raise KiloError("K077", f"'{atok.val}' es un módulo, no un valor", atok.line, atok.col,
+                raise TenaxoError("K077", f"'{atok.val}' es un módulo, no un valor", atok.line, atok.col,
                                 f"usa {atok.val}.nombre para lo que exporta el módulo")
             self.next()
             nt = self.name(f"el nombre que exporta el módulo {atok.val}")
             return "any", atok.val + "." + nt.val, nt
         mod = self.aliases[atok.val]
         if not self.at("."):
-            raise KiloError("K077", f"'{atok.val}' es un módulo, no un valor", atok.line, atok.col,
+            raise TenaxoError("K077", f"'{atok.val}' es un módulo, no un valor", atok.line, atok.col,
                             f"usa {atok.val}.nombre para lo que exporta {mod.key}")
         self.next()
         nt = self.name(f"el nombre que exporta el módulo {atok.val}")
         ent = mod.exports.get(nt.val)
         if ent is None:
             if nt.val in mod.privates:
-                raise KiloError("K078", f"'{nt.val}' es privado en el módulo {mod.key} (no es `pub`)", nt.line, nt.col,
+                raise TenaxoError("K078", f"'{nt.val}' es privado en el módulo {mod.key} (no es `pub`)", nt.line, nt.col,
                                 f"márcalo `pub` en {mod.key} para poder usar {atok.val}.{nt.val}")
-            raise KiloError("K077", f"el módulo {mod.key} no declara '{nt.val}'", nt.line, nt.col,
+            raise TenaxoError("K077", f"el módulo {mod.key} no declara '{nt.val}'", nt.line, nt.col,
                             dym_hint(nt.val, list(mod.exports), f"lo que declara {mod.key} y es `pub`: " + (", ".join(sorted(mod.exports)[:12]) or "(nada)"),
                                      foreign=False))
         return ent[0], ent[1], nt
@@ -577,7 +577,7 @@ class Parser:
                     self.next()
                     pub = True
                 else:
-                    raise KiloError("K002", "`pub` va delante de fn, pure fn, struct o enum", self.peek().line, self.peek().col,
+                    raise TenaxoError("K002", "`pub` va delante de fn, pure fn, struct o enum", self.peek().line, self.peek().col,
                                     "forma: pub fn nombre(...) { ... }")
             if self.at("struct"):
                 it = self.struct_decl()
@@ -585,15 +585,15 @@ class Parser:
                 it = self.enum_decl()
             elif self.peek().kind == "name" and self.peek().val == "use":
                 if pub:
-                    raise KiloError("K002", "`pub` no va delante de `use`", self.peek().line, self.peek().col)
+                    raise TenaxoError("K002", "`pub` no va delante de `use`", self.peek().line, self.peek().col)
                 it = self.use_decl(items)
             elif self.peek().kind == "name" and self.peek().val == "import":
                 if pub:
-                    raise KiloError("K002", "`pub` no va delante de `import`", self.peek().line, self.peek().col)
+                    raise TenaxoError("K002", "`pub` no va delante de `import`", self.peek().line, self.peek().col)
                 it = self.import_decl()
             elif self.peek().kind == "name" and self.peek().val == "test" and self.peek(1).kind == "kw" and self.peek(1).val == "fn":
                 if pub:
-                    raise KiloError("K002", "`pub` no va delante de `test fn`", self.peek().line, self.peek().col)
+                    raise TenaxoError("K002", "`pub` no va delante de `test fn`", self.peek().line, self.peek().col)
                 it = self.test_decl()
             else:
                 it = self.function()
@@ -608,8 +608,8 @@ class Parser:
         start = self.next()
         st = self.peek()
         if st.kind != "str" or st.parts:
-            raise KiloError("K026", "import necesita la ruta del módulo entre comillas, sin interpolación", st.line, st.col,
-                            'forma: import "util.kilo"  o  import "lib/util.kilo" as u')
+            raise TenaxoError("K026", "import necesita la ruta del módulo entre comillas, sin interpolación", st.line, st.col,
+                            'forma: import "util.tnax"  o  import "lib/util.tnax" as u')
         self.next()
         alias = None
         if self.peek().kind == "name" and self.peek().val == "as":
@@ -617,38 +617,38 @@ class Parser:
             alias = self.name("el alias del módulo")
         if self.peek().kind not in ("nl", "eof"):
             t = self.peek()
-            raise KiloError("K006", "una instrucción por línea", t.line, t.col)
+            raise TenaxoError("K006", "una instrucción por línea", t.line, t.col)
         return {"k": "import", "path": decode_string(st), "alias": alias, "tok": st, "start": start}
 
     def use_decl(self, items):
         start = self.next()
         m = self.name("el módulo (solo existe 'io')")
         if self.ctx is not None and self.ctx.idx != 0:
-            raise KiloError("K085", "`use io` solo se declara en el módulo principal: un módulo recibe `Ctx` como parámetro",
+            raise TenaxoError("K085", "`use io` solo se declara en el módulo principal: un módulo recibe `Ctx` como parámetro",
                             start.line, start.col,
                             "declara `use io` en el archivo principal y pasa `ctx: Ctx` a las funciones que hagan E/S")
         if m.val != "io":
-            raise KiloError("K084", f"módulo desconocido '{m.val}' (solo existe 'io')", m.line, m.col,
+            raise TenaxoError("K084", f"módulo desconocido '{m.val}' (solo existe 'io')", m.line, m.col,
                             "forma: use io")
         if any(it["k"] == "use" for it in items):
-            raise KiloError("K084", "`use io` repetido", start.line, start.col)
+            raise TenaxoError("K084", "`use io` repetido", start.line, start.col)
         if self.peek().kind not in ("nl", "eof"):
             t = self.peek()
-            raise KiloError("K006", "una instrucción por línea", t.line, t.col)
+            raise TenaxoError("K006", "una instrucción por línea", t.line, t.col)
         return {"k": "use", "name": "io", "tok": start}
 
     def enum_decl(self):
         start = self.expect("enum")
         n = self.name("el nombre del enum")
         if not n.val[0].isupper():
-            raise KiloError("K017", "el nombre de un enum empieza por mayúscula", n.line, n.col)
+            raise TenaxoError("K017", "el nombre de un enum empieza por mayúscula", n.line, n.col)
         self.expect("{")
         variants = []
         self.skip_nl()
         while not self.at("}"):
             v = self.name("una variante")
             if not v.val[0].isupper():
-                raise KiloError("K017", "el nombre de una variante empieza por mayúscula", v.line, v.col)
+                raise TenaxoError("K017", "el nombre de una variante empieza por mayúscula", v.line, v.col)
             types = []
             if self.at("("):
                 self.next()
@@ -658,7 +658,7 @@ class Parser:
                         self.expect(",")
                 self.expect(")")
                 if not types:
-                    raise KiloError("K019", f"la variante {v.val} tiene paréntesis vacíos", v.line, v.col,
+                    raise TenaxoError("K019", f"la variante {v.val} tiene paréntesis vacíos", v.line, v.col,
                                     f"escribe solo {v.val} si no lleva datos")
             variants.append((self.own.get(v.val, v.val), types, v))
             if self.at(","):
@@ -671,7 +671,7 @@ class Parser:
         start = self.expect("struct")
         n = self.name("el nombre del struct")
         if not n.val[0].isupper():
-            raise KiloError("K017", "el nombre de un struct empieza por mayúscula", n.line, n.col)
+            raise TenaxoError("K017", "el nombre de un struct empieza por mayúscula", n.line, n.col)
         self.expect("{")
         fields = []
         self.skip_nl()
@@ -699,10 +699,10 @@ class Parser:
             while True:
                 tp = self.name("un parámetro de tipo")
                 if not (1 <= len(tp.val) <= 3 and all("A" <= c <= "Z" for c in tp.val)):
-                    raise KiloError("K071", f"parámetro de tipo '{tp.val}' no válido (de 1 a 3 letras mayúsculas A-Z)",
+                    raise TenaxoError("K071", f"parámetro de tipo '{tp.val}' no válido (de 1 a 3 letras mayúsculas A-Z)",
                                     tp.line, tp.col, "usa una mayúscula corta: fn id[T](x: T) -> T")
                 if tp.val in self.own or tp.val in self.aliases:
-                    raise KiloError("K071", f"parámetro de tipo '{tp.val}' repetido o ya es un tipo", tp.line, tp.col)
+                    raise TenaxoError("K071", f"parámetro de tipo '{tp.val}' repetido o ya es un tipo", tp.line, tp.col)
                 tparams.append(tp)
                 if not self.at(","):
                     break
@@ -740,7 +740,7 @@ class Parser:
         self.expect(")", "un test no recibe parámetros (con `use io`, solo `ctx: Ctx`)")
         if self.at("->"):
             t = self.peek()
-            raise KiloError("K002", "un test no devuelve valor", t.line, t.col, "quita el `->`: el test pasa si no falla ningún assert")
+            raise TenaxoError("K002", "un test no devuelve valor", t.line, t.col, "quita el `->`: el test pasa si no falla ningún assert")
         if self.skel:
             body = self.skip_block()
         else:
@@ -758,7 +758,7 @@ class Parser:
         while d:
             tok = self.next()
             if tok.kind == "eof":
-                raise KiloError("K005", "falta '}' para cerrar el bloque", tok.line, tok.col)
+                raise TenaxoError("K005", "falta '}' para cerrar el bloque", tok.line, tok.col)
             if tok.kind == "op":
                 d += (tok.val == "{") - (tok.val == "}")
         return None
@@ -767,7 +767,7 @@ class Parser:
         self.enter()
         if self.entered_blocks > MAX_BLOCKS:
             tok = self.peek()
-            raise KiloError("K016", f"anidamiento de bloques demasiado profundo (máximo {MAX_BLOCKS})", tok.line, tok.col,
+            raise TenaxoError("K016", f"anidamiento de bloques demasiado profundo (máximo {MAX_BLOCKS})", tok.line, tok.col,
                             "divide el código en funciones más pequeñas")
         self.entered_blocks += 1
         ob = self.expect("{")
@@ -778,15 +778,15 @@ class Parser:
         while not self.at("}"):
             if self.peek().kind == "eof":
                 tok = self.peek()
-                raise KiloError("K005", "falta '}' para cerrar el bloque", tok.line, tok.col)
+                raise TenaxoError("K005", "falta '}' para cerrar el bloque", tok.line, tok.col)
             stmts.append(self.statement())
             tok = self.peek()
             if tok.kind == "nl":
                 self.skip_nl()
             elif not self.at("}"):
                 prev = self.t[self.i - 1]
-                raise KiloError("K006", "una instrucción por línea", tok.line, tok.col,
-                                ("Kilo no tiene `elif`: escribe `} else if cond {` (el `else` va tras la `}`). " if prev.kind == "name" and prev.val in ("elif", "elseif", "else_if") else "")
+                raise TenaxoError("K006", "una instrucción por línea", tok.line, tok.col,
+                                ("Tenaxo no tiene `elif`: escribe `} else if cond {` (el `else` va tras la `}`). " if prev.kind == "name" and prev.val in ("elif", "elseif", "else_if") else "")
                                 + "pon un salto de línea antes de esta instrucción")
         cb = self.expect("}")
         stmts.cl = cb.line
@@ -798,7 +798,7 @@ class Parser:
     def statement(self):
         sl = self.peek().line
         st = self._statement()
-        st["sl"], st["el"] = sl, self.t[self.i - 1].line      # (H8) líneas primera y última del código de la instrucción (`kilo fmt`)
+        st["sl"], st["el"] = sl, self.t[self.i - 1].line      # (H8) líneas primera y última del código de la instrucción (`tenaxo fmt`)
         return st
 
     def cond_expr(self):
@@ -810,7 +810,7 @@ class Parser:
             self.blockctx = sv
         if self.at("="):
             t = self.peek()
-            raise KiloError("K002", "se esperaba '{' y llegó '='", t.line, t.col,
+            raise TenaxoError("K002", "se esperaba '{' y llegó '='", t.line, t.col,
                             "¿quisiste comparar con '=='? '=' solo asigna a una variable y no se usa dentro de una condición")
         return e
 
@@ -855,7 +855,7 @@ class Parser:
         e = self.expr()
         if self.at("="):
             t = self.peek()
-            raise KiloError("K018", "solo se puede asignar a una variable entera", t.line, t.col,
+            raise TenaxoError("K018", "solo se puede asignar a una variable entera", t.line, t.col,
                             "los campos y elementos no se modifican: crea un valor nuevo")
         return {"k": "exprstmt", "expr": e, "tok": tok}
 
@@ -871,7 +871,7 @@ class Parser:
                 kind, internal, ntok = self.qualified(pat)
                 if kind not in ("variant", "any"):
                     what = {"fn": "una función", "struct": "un struct", "enum": "un enum"}.get(kind, "otra cosa")
-                    raise KiloError("K065", f"'{pat.val}.{ntok.val}' (del módulo {self.aliases[pat.val].key}) es {what}, no una variante de enum",
+                    raise TenaxoError("K065", f"'{pat.val}.{ntok.val}' (del módulo {self.aliases[pat.val].key}) es {what}, no una variante de enum",
                                     ntok.line, ntok.col, f"un patrón de otro módulo es modulo.Variante: usa una variante `pub` de un enum de {self.aliases[pat.val].key}")
                 pat = Tok("name", internal, ntok.line, ntok.col)
             binds = None
@@ -896,7 +896,7 @@ class Parser:
         tok = self.expect("if")
         branches = [(self.cond_expr(), self.block(), tok)]
         els = None
-        elses = []      # (H8) línea de cada `else` (`kilo fmt` ubica los comentarios entre `}` y `else`)
+        elses = []      # (H8) línea de cada `else` (`tenaxo fmt` ubica los comentarios entre `}` y `else`)
         while True:
             save = self.i
             self.skip_nl()
@@ -925,7 +925,7 @@ class Parser:
             chain += 1
             if chain > MAX_CHAIN:
                 t = self.peek()
-                raise KiloError("K016", f"expresión demasiado larga (máximo {MAX_CHAIN} operaciones seguidas)",
+                raise TenaxoError("K016", f"expresión demasiado larga (máximo {MAX_CHAIN} operaciones seguidas)",
                                 t.line, t.col, "divídela en varias variables")
             op = self.next()
             self.skip_nl()
@@ -948,7 +948,7 @@ class Parser:
             left = node(k="bin", op=op.val, l=left, r=r, tok=op, kids=(left, r))
             if self.peek().val in cmps and self.peek().kind == "op":
                 t = self.peek()
-                raise KiloError("K007", "las comparaciones no se encadenan", t.line, t.col,
+                raise TenaxoError("K007", "las comparaciones no se encadenan", t.line, t.col,
                                 "usa 'and': a < b and b < c")
         return left
 
@@ -983,7 +983,7 @@ class Parser:
             chain += 1
             if chain > MAX_CHAIN:
                 t = self.peek()
-                raise KiloError("K016", f"expresión demasiado larga (máximo {MAX_CHAIN} accesos seguidos)",
+                raise TenaxoError("K016", f"expresión demasiado larga (máximo {MAX_CHAIN} accesos seguidos)",
                                 t.line, t.col, "divídela en varias variables")
             if self.at("["):
                 tok = self.next()
@@ -1044,7 +1044,7 @@ class Parser:
                 e = self.expr()
                 nt = self.peek()
                 if nt.kind != "eof":
-                    raise KiloError("K002", f"se esperaba ')' al final de la interpolación y llegó '{nt.val}'",
+                    raise TenaxoError("K002", f"se esperaba ')' al final de la interpolación y llegó '{nt.val}'",
                                     nt.line, nt.col, "dentro de \\( ) va una sola expresión")
             finally:
                 self.t, self.i = saved
@@ -1071,18 +1071,18 @@ class Parser:
             digits = tok.val.replace("_", "").lstrip("0") or "0"
             if len(digits) > 19 or int(digits) > INT_MAX:
                 # Literal desnudo demasiado grande: K008. El caso -9223372036854775808 lo pliega unary().
-                raise KiloError("K008", "número demasiado grande para Int (64 bits)", tok.line, tok.col)
+                raise TenaxoError("K008", "número demasiado grande para Int (64 bits)", tok.line, tok.col)
             return node(k="int", v=int(digits), tok=tok)
         if tok.kind == "dec":
             ip, fp = tok.val.replace("_", "").split(".")
             ip = ip.lstrip("0") or "0"
             if len(ip) > 27:
-                raise KiloError("K009", "número demasiado grande para Dec", tok.line, tok.col)
+                raise TenaxoError("K009", "número demasiado grande para Dec", tok.line, tok.col)
             if len(fp) > DEC_DIGITS:
-                raise KiloError("K009", f"Dec admite como máximo {DEC_DIGITS} decimales", tok.line, tok.col)
+                raise TenaxoError("K009", f"Dec admite como máximo {DEC_DIGITS} decimales", tok.line, tok.col)
             v = int(ip) * DEC_SCALE + int(fp.ljust(DEC_DIGITS, "0"))
             if v > DEC_RAW_MAX:
-                raise KiloError("K009", "número demasiado grande para Dec", tok.line, tok.col)
+                raise TenaxoError("K009", "número demasiado grande para Dec", tok.line, tok.col)
             return node(k="dec", v=v, tok=tok)
         if tok.kind == "str":
             if tok.parts is not None:
@@ -1101,7 +1101,7 @@ class Parser:
                     return self.struct_lit(internal, ntok)
                 return node(k="var", name=internal, tok=ntok)
             if tok.val == "main" and self.ctx is not None and self.ctx.idx != 0:
-                raise KiloError("K085", "`main` solo existe en el módulo principal: un módulo no puede referirse a él", tok.line, tok.col)
+                raise TenaxoError("K085", "`main` solo existe en el módulo principal: un módulo no puede referirse a él", tok.line, tok.col)
             if self.in_test and tok.val in ("assert", "assert_eq") and self.at("("):
                 opn = self.next()
                 i0 = self.i
@@ -1168,9 +1168,9 @@ class Parser:
         prev = self.t[self.i - 2] if self.i >= 2 else None
         pair = prev and tok.val in ("*", "/") and prev.val in ("*", "/") and tok.val != prev.val
         if tok.val == "*" and (nt.val == "/" or (prev and prev.val == "/")) or (tok.val == "/" and nt.val == "*") or pair:
-            raise KiloError("K002", "comentario '/* ... */' no existe en Kilo (o no está cerrado)",
-                            tok.line, tok.col, "Kilo solo usa comentarios de línea '//' hasta el final de la línea")
-        raise KiloError("K010", f"expresión no válida cerca de '{tok.val.strip() or 'fin de línea/archivo'}'",
+            raise TenaxoError("K002", "comentario '/* ... */' no existe en Tenaxo (o no está cerrado)",
+                            tok.line, tok.col, "Tenaxo solo usa comentarios de línea '//' hasta el final de la línea")
+        raise TenaxoError("K010", f"expresión no válida cerca de '{tok.val.strip() or 'fin de línea/archivo'}'",
                         tok.line, tok.col)
 
 
@@ -1382,7 +1382,7 @@ class Liveness:
     for, sujeto de match, instrucción-expresión) calcula el conjunto de variables que se pueden CEDER en ella:
     las que tienen un solo uso completo en esa expresión (las lecturas prestadas anteriores a la cesión no
     cuentan, ver occ; arreglo 4: también campos 'v.c' de un struct v) y no están vivas después (ningún camino las vuelve
-    a leer antes de reasignarlas o de salir de su ámbito). Hacia atrás sobre el árbol estructurado (Kilo no
+    a leer antes de reasignarlas o de salir de su ámbito). Hacia atrás sobre el árbol estructurado (Tenaxo no
     tiene break/continue; return y ? solo acortan caminos, así que no añaden vida).
     Bucles (conservador, en una pasada): al final del cuerpo y en la cabeza está vivo todo lo que el bucle
     (condición + cuerpo) lee y no declara dentro, más lo vivo tras el bucle; una variable que se lee en la
@@ -1669,7 +1669,7 @@ CLASH_HINT = "funciones, structs, enums y variantes comparten nombres: cada uno 
 class Gen:
     """Comprobador de tipos + generador de C plano (forma A-normal).
     Cada subexpresión con trabajo se guarda en un temporal en su propia línea de C, en orden de
-    izquierda a derecha: el orden de evaluación es el del código Kilo y el C no anida expresiones."""
+    izquierda a derecha: el orden de evaluación es el del código Tenaxo y el C no anida expresiones."""
 
     def __init__(self, items, files=None, test_mode=None):
         self.test_mode = test_mode      # (H8) None: sin tests; "check": se comprueban los `test fn`; "run": además se genera el ejecutor de tests
@@ -1712,7 +1712,7 @@ class Gen:
         if self.io:
             utok = next(it["tok"] for it in items if it["k"] == "use")
             # Ctx: el valor de capacidad que recibe main. Un struct interno de un campo (la máscara de capacidades
-            # concedidas al arrancar); no se puede construir ni inspeccionar desde Kilo (K086).
+            # concedidas al arrancar); no se puede construir ni inspeccionar desde Tenaxo (K086).
             self.structs["Ctx"] = {"k": "struct", "name": "Ctx", "fields": [("h", "Int", utok)], "tok": utok}
         for it in items:
             tok = it["tok"]
@@ -1723,47 +1723,47 @@ class Gen:
                 self.name_clash(it, tok, self.fns)
                 if (it["name"] in self.structs or it["name"] in self.enums or it["name"] in PRIMS | GENERICS | GENERICS2
                         or it["name"] in RESERVED or it["name"] in ("Fn",)):
-                    raise KiloError("K011", f"el tipo '{it['name']}' ya existe o está reservado", tok.line, tok.col)
+                    raise TenaxoError("K011", f"el tipo '{it['name']}' ya existe o está reservado", tok.line, tok.col)
                 (self.structs if it["k"] == "struct" else self.enums)[it["name"]] = it
             else:
                 self.name_clash(it, tok, self.structs, self.enums)
                 if (it["name"] in self.fns or it["name"] in BUILTINS or it["name"] == "None"
                         or (self.io and it["name"] in IO_FNS)):
-                    raise KiloError("K011", f"la función '{it['name']}' ya existe o es interna", tok.line, tok.col)
+                    raise TenaxoError("K011", f"la función '{it['name']}' ya existe o es interna", tok.line, tok.col)
                 self.fns[it["name"]] = it
         for e in self.enums.values():
             seen = set()
             for i, (vn, vts, vtok) in enumerate(e["variants"]):
                 if (vn in seen or vn in self.variants or vn in self.fns or vn in self.structs or vn in self.enums
                         or vn in RESERVED or vn in PRIMS | GENERICS | GENERICS2):
-                    raise KiloError("K011", f"la variante '{vn}' ya existe como nombre", vtok.line, vtok.col,
+                    raise TenaxoError("K011", f"la variante '{vn}' ya existe como nombre", vtok.line, vtok.col,
                                     "cada variante tiene un nombre único en todo el programa")
                 seen.add(vn)
                 self.variants[vn] = (e["name"], i)
             if not e["variants"]:
-                raise KiloError("K019", f"el enum {e['name']} no tiene variantes", e["tok"].line, e["tok"].col)
+                raise TenaxoError("K019", f"el enum {e['name']} no tiene variantes", e["tok"].line, e["tok"].col)
         for e in self.enums.values():
             e["variants"] = [(vn, [self.resolve(t) for t in vts], vtok) for vn, vts, vtok in e["variants"]]
         for s in self.structs.values():
             seen, fields = set(), []
             for fn_, ft, ftok in s["fields"]:
                 if fn_ in seen:
-                    raise KiloError("K019", f"campo '{fn_}' repetido en {s['name']}", ftok.line, ftok.col)
+                    raise TenaxoError("K019", f"campo '{fn_}' repetido en {s['name']}", ftok.line, ftok.col)
                 seen.add(fn_)
                 fields.append((fn_, self.resolve(ft), ftok))
             if not fields:
-                raise KiloError("K019", f"el struct {s['name']} no tiene campos", s["tok"].line, s["tok"].col)
+                raise TenaxoError("K019", f"el struct {s['name']} no tiene campos", s["tok"].line, s["tok"].col)
             s["fields"] = fields
         for f in self.fns.values():
             names = set()
             for n, _, tk in f["params"]:
                 if n in names:
-                    raise KiloError("K021", f"parámetro '{n}' repetido", tk.line, tk.col)
+                    raise TenaxoError("K021", f"parámetro '{n}' repetido", tk.line, tk.col)
                 names.add(n)
             tvs = []
             for tp in f.get("tparams", []):
                 if tp.val in tvs or tp.val in self.structs or tp.val in self.enums or tp.val in PRIMS | GENERICS | GENERICS2:
-                    raise KiloError("K071", f"parámetro de tipo '{tp.val}' repetido o ya es un tipo", tp.line, tp.col)
+                    raise TenaxoError("K071", f"parámetro de tipo '{tp.val}' repetido o ya es un tipo", tp.line, tp.col)
                 tvs.append(tp.val)
             f["tvars"] = tvs
             f["params"] = [(n, self.resolve(t, tvs), tk) for n, t, tk in f["params"]]
@@ -1774,8 +1774,8 @@ class Gen:
                     self.collect_vars(pt, used)
                 for tp in f["tparams"]:
                     if tp.val not in used:
-                        raise KiloError("K071", f"el parámetro de tipo '{tp.val}' no aparece en los parámetros de '{f['name']}'",
-                                        tp.line, tp.col, "Kilo deduce los tipos a partir de los argumentos")
+                        raise TenaxoError("K071", f"el parámetro de tipo '{tp.val}' no aparece en los parámetros de '{f['name']}'",
+                                        tp.line, tp.col, "Tenaxo deduce los tipos a partir de los argumentos")
         self.check_cycles()
         self.managed_memo, self.size_memo = {}, {}
         self.check_struct_sizes()
@@ -1785,18 +1785,18 @@ class Gen:
         seen_t = set()
         for t in self.tests:
             if t["name"] in seen_t:
-                raise KiloError("K011", f"el test '{t['name']}' ya existe", t["tok"].line, t["tok"].col)
+                raise TenaxoError("K011", f"el test '{t['name']}' ya existe", t["tok"].line, t["tok"].col)
             seen_t.add(t["name"])
             tps = [(n, self.resolve(tp), tk) for n, tp, tk in t["params"]]
             if tps and not (self.io and tps[0][1] == ("Struct", "Ctx")):
-                raise KiloError("K013", "un test no recibe parámetros; con `use io` puede recibir solo `ctx: Ctx`", t["tok"].line, t["tok"].col,
-                                "forma: test fn nombre(ctx: Ctx) { ... }  (las capacidades las concede `kilo test --allow ...`)")
+                raise TenaxoError("K013", "un test no recibe parámetros; con `use io` puede recibir solo `ctx: Ctx`", t["tok"].line, t["tok"].col,
+                                "forma: test fn nombre(ctx: Ctx) { ... }  (las capacidades las concede `tenaxo test --allow ...`)")
             self.test_fns.append({"k": "fn", "name": "test " + t["name"], "params": tps, "ret": None, "pure": False, "tparams": [],
                                   "tvars": [], "body": t["body"], "tok": t["tok"], "plain": t["name"]})
-        if "main" not in self.fns and self.tests:       # un archivo de tests puede no tener main (kilo test / kilo check)
+        if "main" not in self.fns and self.tests:       # un archivo de tests puede no tener main (tenaxo test / tenaxo check)
             m = None
         elif "main" not in self.fns:
-            raise KiloError("K012", "falta la función de entrada main()", 1, 1, "añade: fn main() { ... }")
+            raise TenaxoError("K012", "falta la función de entrada main()", 1, 1, "añade: fn main() { ... }")
         else:
             m = self.fns["main"]
         if m is None:
@@ -1804,17 +1804,17 @@ class Gen:
         elif self.io:
             if (len(m["params"]) != 1 or m["params"][0][1] != ("Struct", "Ctx") or m["ret"] not in (None, "Int")
                     or m["pure"] or m["tvars"]):
-                raise KiloError("K013", "con `use io`, main recibe un único parámetro Ctx, devuelve nada o Int (código de salida) y no es pure",
+                raise TenaxoError("K013", "con `use io`, main recibe un único parámetro Ctx, devuelve nada o Int (código de salida) y no es pure",
                                 m["tok"].line, m["tok"].col, "forma: fn main(ctx: Ctx) { ... } o fn main(ctx: Ctx) -> Int { ... }")
         elif m["params"] or m["ret"] not in (None, "Int") or m["pure"] or m["tvars"]:
-            raise KiloError("K013", "main() no recibe parámetros, devuelve nada o Int (código de salida) y no es pure",
+            raise TenaxoError("K013", "main() no recibe parámetros, devuelve nada o Int (código de salida) y no es pure",
                             m["tok"].line, m["tok"].col)
 
     @staticmethod
     def name_clash(it, tok, *others):
         """Un nombre, una declaración: igual que entre módulos (check_decls)."""
         if any(it["name"] in o for o in others):
-            raise KiloError("K011", f"{'la función' if it['k'] == 'fn' else 'el tipo'} '{it['name']}' ya existe en este módulo", tok.line, tok.col, CLASH_HINT)
+            raise TenaxoError("K011", f"{'la función' if it['k'] == 'fn' else 'el tipo'} '{it['name']}' ya existe en este módulo", tok.line, tok.col, CLASH_HINT)
 
     # ----- sugerencias («¿quisiste decir …?»): SOLO nombres que el código de ese mismo módulo puede escribir. Los nombres de
     # otros módulos (privados o no) nunca son candidatos; lo exportado se alcanza como alias.nombre y se sugiere en el parser (K077).
@@ -1884,14 +1884,14 @@ class Gen:
                 return ("Enum", t[1])
             if t[1] not in self.structs:
                 tok = t[2]
-                raise KiloError("K004", f"tipo desconocido '{t[1]}'", tok.line, tok.col,
+                raise TenaxoError("K004", f"tipo desconocido '{t[1]}'", tok.line, tok.col,
                                 dym_hint(t[1], self.near_types(tok), "tipos: Int, Dec, Bool, Text, List[T], Maybe[T], Result[T], Map[K, V], fn(...) -> T, un struct o un enum"))
             return ("Struct", t[1])
         if k == "Map":
             kt = self.resolve(t[1], tvars)
             if kt not in ("Int", "Text") and not (isinstance(kt, tuple) and kt[0] == "Var"):
                 tok = t[3]
-                raise KiloError("K080", f"la clave de un Map debe ser Int o Text, no {tstr(kt)}", tok.line, tok.col)
+                raise TenaxoError("K080", f"la clave de un Map debe ser Int o Text, no {tstr(kt)}", tok.line, tok.col)
             return ("Map", kt, self.resolve(t[2], tvars))
         if k == "Fn":
             return ("Fn", tuple(self.resolve(x, tvars) for x in t[1]), self.resolve(t[2], tvars), t[3])
@@ -1910,7 +1910,7 @@ class Gen:
         def visit(n, path):
             if state.get(n) == 1:
                 tok = self.structs[n]["tok"]
-                raise KiloError("K022", f"struct recursivo por valor: {' -> '.join(path + [n])}",
+                raise TenaxoError("K022", f"struct recursivo por valor: {' -> '.join(path + [n])}",
                                 tok.line, tok.col, "usa List[...] o un enum para guardar el mismo tipo dentro")
             if state.get(n) == 2:
                 return
@@ -2016,7 +2016,7 @@ class Gen:
                 self.need(("Maybe", t[1]))
 
     def err(self, code, msg, tok, hint=""):
-        raise KiloError(code, msg, tok.line, tok.col, hint)
+        raise TenaxoError(code, msg, tok.line, tok.col, hint)
 
     # ----- emisión
     def emit(self, s):
@@ -2389,7 +2389,7 @@ class Gen:
             self.err("K023", f"'{name}' es el nombre de una función o variante y no puede usarse como variable", tok,
                      "elige otro nombre")
         if self.exists(name):
-            self.err("K021", f"'{name}' ya está declarada; Kilo no permite ocultar variables", tok,
+            self.err("K021", f"'{name}' ya está declarada; Tenaxo no permite ocultar variables", tok,
                      "usa otro nombre")
         self.scopes[-1][name] = {"type": typ, "mut": mut, "c": f"v_{name}"}
 
@@ -3061,7 +3061,7 @@ class Gen:
                 return self.temp("Text", f"k_text_{t}({c})", own=True), "Text"
             # List/Maybe/Result/struct: versión entrecomillada del formato de print (k_fmtv_*)
             self.ctype(t)  # registra el tipo (y sus hijos) antes de generar los helpers
-            return self.temp("Text", f"K_KILO_TEXTVAL(k_fmtv_{self.ctype(t)}, {c})", own=True), "Text"
+            return self.temp("Text", f"K_TENAXO_TEXTVAL(k_fmtv_{self.ctype(t)}, {c})", own=True), "Text"
         if n in ("dec", "int"):
             arity(1)
             c, t = self.ex(args[0])
@@ -3174,7 +3174,7 @@ class Gen:
 
     def assert_(self, e, L):
         """assert(cond) / assert_eq(a, b) dentro de un `test fn` (H8): si falla, el proceso del test termina con el código 72 tras
-        escribir una línea KILO-TEST en stderr (archivo:línea lo pone `kilo test`). Solo Int, Dec, Bool y Text se comparan."""
+        escribir una línea TENAXO-TEST en stderr (archivo:línea lo pone `tenaxo test`). Solo Int, Dec, Bool y Text se comparan."""
         n, args, tok = e["name"], e["args"], e["tok"]
         want = 1 if n == "assert" else 2
         if len(args) != want:
@@ -3689,7 +3689,7 @@ class Gen:
                 self.err("K055", "el resultado de esta expresión se pierde", tok,
                          ("¿querías asignar? '==' compara y su resultado se pierde: para asignar usa un solo '=' (nombre = valor). "
                           if s["expr"]["k"] == "bin" and s["expr"]["op"] == "==" else "")
-                         + "guárdalo con let o úsalo; Kilo no permite ignorar valores")
+                         + "guárdalo con let o úsalo; Tenaxo no permite ignorar valores")
         elif k == "if":
             # cadena if / else if / else en C plano: una bandera 'hecho' evita anidar una rama dentro de otra
             self.tmp += 1
@@ -3805,7 +3805,7 @@ class Gen:
                 rv, z = self.consume(s["expr"], c, want) if c != TAIL else (None, None)
                 if c == TAIL:
                     if self.ctype(t) != self.ctype(want):
-                        raise KiloError("K901", "llamada de cola con tipos C distintos", tok.line, tok.col)
+                        raise TenaxoError("K901", "llamada de cola con tipos C distintos", tok.line, tok.col)
                 elif z:   # cesión: se devuelve la referencia de la variable/temporal y se anula antes del cleanup
                     self.emit(f"{{ {self.ctype(want)} k_r = {c}; {z} return k_r; }}")
                 else:
@@ -4341,7 +4341,7 @@ class Gen:
             cases = "".join(f" case {i}: ft{i}({ctxarg if tf['params'] else ''}); break;" for i, tf in enumerate(self.test_fns))
             main_c = ("\n\nint main(int argc, char **argv) { k_init(); k_chan_init(); (void)argc; (void)argv; "
                       + ("int64_t caps = k_parse_args(argc, argv); (void)caps; " if self.io else "")
-                      + 'const char *ti = getenv("KILO_TEST_INDEX"); int tn = ti ? atoi(ti) : -1; switch (tn) {'
+                      + 'const char *ti = getenv("TENAXO_TEST_INDEX"); int tn = ti ? atoi(ti) : -1; switch (tn) {'
                       + cases + " default: return 64; } return k_finish(); }\n")
         elif "main" not in self.fns:        # (H8 r1) solo `check` de un archivo de tests sin main: el C no se compila ni se ejecuta
             main_c = "\n\nint main(void) { return 0; }\n"
@@ -4756,7 +4756,7 @@ static void k_fmt_{m}(kbuf *b, {m} x) {{
 }}"""
 
 
-PRELUDE = r"""/* Generado por Kilo """ + VERSION + r""" */
+PRELUDE = r"""/* Generado por Tenaxo """ + VERSION + r""" */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -4775,8 +4775,8 @@ typedef struct { const unsigned char *p; int64_t n; ktbuf *b; } ktext;
 #define K_EMPTY ((ktext){ (const unsigned char *)"", 0, NULL })
 #define KD_SCALE ((kdec)1000000000000LL)
 #define KD_MAX ((kdec)(((unsigned __int128)1 << 127) - 1))
-#ifndef KILO_MEM_LIMIT
-#define KILO_MEM_LIMIT ((size_t)1 << 30)
+#ifndef TENAXO_MEM_LIMIT
+#define TENAXO_MEM_LIMIT ((size_t)1 << 30)
 #endif
 
 /* ---------- memoria: objetos con conteo de referencias (los valores son inmutables: no hay ciclos) ----------
@@ -4814,13 +4814,13 @@ static void k_flush_signal(void) {
 static const char *const k_modfiles[] = { K_MODFILES };
 #endif
 __attribute__((noreturn)) static void k_panic(int line, const char *m) {
-    if (k_flush_raw() != 0) { k_write_all(2, "kilo: error al escribir la salida\n", 34); }
+    if (k_flush_raw() != 0) { k_write_all(2, "tenaxo: error al escribir la salida\n", 36); }
     char b[512];
 #ifdef K_MODFILES
-    int n = (line >> 24) > 0 ? snprintf(b, sizeof b, "kilo: error en %s, línea %d: %s\n", k_modfiles[line >> 24], line & 0xFFFFFF, m)
-          : line > 0 ? snprintf(b, sizeof b, "kilo: error en línea %d: %s\n", line, m) : snprintf(b, sizeof b, "kilo: error: %s\n", m);
+    int n = (line >> 24) > 0 ? snprintf(b, sizeof b, "tenaxo: error en %s, línea %d: %s\n", k_modfiles[line >> 24], line & 0xFFFFFF, m)
+          : line > 0 ? snprintf(b, sizeof b, "tenaxo: error en línea %d: %s\n", line, m) : snprintf(b, sizeof b, "tenaxo: error: %s\n", m);
 #else
-    int n = line > 0 ? snprintf(b, sizeof b, "kilo: error en línea %d: %s\n", line, m) : snprintf(b, sizeof b, "kilo: error: %s\n", m);
+    int n = line > 0 ? snprintf(b, sizeof b, "tenaxo: error en línea %d: %s\n", line, m) : snprintf(b, sizeof b, "tenaxo: error: %s\n", m);
 #endif
     k_write_all(2, b, n > 0 ? (size_t)n : 0);
     _exit(70);
@@ -4834,8 +4834,8 @@ __attribute__((noreturn)) static void k_panic_index(int line, int64_t i, int64_t
 static void *k_alloc_obj(size_t head, size_t elem, int64_t n, void (*drop)(kobj *)) {
     size_t body, total, real;
     if (n < 0 || __builtin_mul_overflow(elem, (size_t)n, &body) || __builtin_add_overflow(head, body, &total)
-        || __builtin_add_overflow(total, K_OVERHEAD, &real) || real > KILO_MEM_LIMIT - k_mem_used)
-        k_panic(0, "memoria agotada (límite de Kilo)");
+        || __builtin_add_overflow(total, K_OVERHEAD, &real) || real > TENAXO_MEM_LIMIT - k_mem_used)
+        k_panic(0, "memoria agotada (límite de Tenaxo)");
     kobj *o = malloc(total);
     if (!o) k_panic(0, "memoria agotada");
     k_mem_used += real; k_live++;
@@ -4872,11 +4872,11 @@ static void k_segv(int sig, siginfo_t *si, void *ctx) {
     (void)sig; (void)ctx;
     char *a = (char *)si->si_addr;
     if (a <= k_stack_top + 65536 && a >= k_stack_top - k_stack_size - ((size_t)1 << 20)) {
-        static const char m[] = "kilo: error: desbordamiento de pila (recursión demasiado profunda)\n";
+        static const char m[] = "tenaxo: error: desbordamiento de pila (recursión demasiado profunda)\n";
         k_flush_signal();
         k_write_all(2, m, sizeof m - 1); _exit(70);
     }
-    static const char m2[] = "kilo: error: fallo de memoria inesperado (bug de Kilo, por favor repórtalo)\n";
+    static const char m2[] = "tenaxo: error: fallo de memoria inesperado (bug de Tenaxo, por favor repórtalo)\n";
     k_write_all(2, m2, sizeof m2 - 1); _exit(71);
 }
 #ifdef __SANITIZE_ADDRESS__
@@ -4886,7 +4886,7 @@ static void k_segv(int sig, siginfo_t *si, void *ctx) {
 static void k_asan_death(void) {
     const char *d = __asan_get_report_description();
     if (d && strcmp(d, "stack-overflow") == 0) {
-        static const char m[] = "kilo: error: desbordamiento de pila (recursión demasiado profunda)\n";
+        static const char m[] = "tenaxo: error: desbordamiento de pila (recursión demasiado profunda)\n";
         k_flush_signal();
         k_write_all(2, m, sizeof m - 1); _exit(70);
     }
@@ -4908,20 +4908,20 @@ static void k_init(void) {
     k_tty = isatty(1) != 0;
     signal(SIGPIPE, SIG_IGN);                  /* escribir en una tubería cerrada -> error 74, no muerte silenciosa */
     signal(SIGXFSZ, SIG_IGN);                  /* ulimit -f: write() devuelve EFBIG (Err K092 «archivo demasiado grande»), no muerte por señal */
-#ifndef KILO_NO_SIGNALS
+#ifndef TENAXO_NO_SIGNALS
     static char alt[1 << 16]; stack_t ss = { .ss_sp = alt, .ss_size = sizeof alt, .ss_flags = 0 };
     sigaltstack(&ss, NULL);
     struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = k_segv; sa.sa_flags = SA_ONSTACK | SA_SIGINFO;
     sigaction(SIGSEGV, &sa, NULL); sigaction(SIGBUS, &sa, NULL);
-    /* red de seguridad del sistema: el proceso no puede reservar mucho más que el límite de Kilo */
-    struct rlimit dl = { KILO_MEM_LIMIT + ((size_t)256 << 20), KILO_MEM_LIMIT + ((size_t)256 << 20) };
+    /* red de seguridad del sistema: el proceso no puede reservar mucho más que el límite de Tenaxo */
+    struct rlimit dl = { TENAXO_MEM_LIMIT + ((size_t)256 << 20), TENAXO_MEM_LIMIT + ((size_t)256 << 20) };
     setrlimit(RLIMIT_DATA, &dl);
 #endif
 }
 
 /* ---------- salida ---------- */
 static void k_flush_out(void) {
-    if (k_flush_raw() != 0) { k_write_all(2, "kilo: error al escribir la salida\n", 34); _exit(74); }
+    if (k_flush_raw() != 0) { k_write_all(2, "tenaxo: error al escribir la salida\n", 36); _exit(74); }
 }
 /* copia por trozos a k_obuf: nunca se escribe directamente desde un búfer que el manejador no conoce */
 static void k_write_out(const unsigned char *p, int64_t n) {
@@ -4937,14 +4937,14 @@ static void k_write_out(const unsigned char *p, int64_t n) {
 }
 static int k_finish(void) {
     k_flush_out();
-#ifdef KILO_CHECK_LEAKS
-    if (k_live != 0) { char b[96]; int n = snprintf(b, sizeof b, "kilo: fuga interna: %lld objetos vivos al terminar\n", (long long)k_live); k_write_all(2, b, n > 0 ? (size_t)n : 0); _exit(71); }
+#ifdef TENAXO_CHECK_LEAKS
+    if (k_live != 0) { char b[96]; int n = snprintf(b, sizeof b, "tenaxo: fuga interna: %lld objetos vivos al terminar\n", (long long)k_live); k_write_all(2, b, n > 0 ? (size_t)n : 0); _exit(71); }
 #endif
     return 0;
 }
 
-/* main(...) -> Int: código de salida. 0..63 (el resto lo usa el propio Kilo: 70 error de ejecución, 71 bug, 74 error de
-   escritura, 75 señal de `kilo run`); fuera de rango es un error de ejecución (K088, código 70), no un código truncado. */
+/* main(...) -> Int: código de salida. 0..63 (el resto lo usa el propio Tenaxo: 70 error de ejecución, 71 bug, 74 error de
+   escritura, 75 señal de `tenaxo run`); fuera de rango es un error de ejecución (K088, código 70), no un código truncado. */
 static int k_finish_code(int64_t rc) {
     if (rc < 0 || rc > 63) {
         char b[128]; snprintf(b, sizeof b, "K088: main devolvió %lld: el código de salida debe estar entre 0 y 63", (long long)rc);
@@ -5091,7 +5091,7 @@ static void kb_put(kbuf *b, const unsigned char *s, int64_t n) {
         while (cap < need) { if (cap > INT64_MAX / 2) { cap = need; break; } cap *= 2; }
         {
             size_t used = k_mem_used + K_OVERHEAD;
-            if ((size_t)cap > KILO_MEM_LIMIT || used > KILO_MEM_LIMIT - (size_t)cap + (size_t)b->cap) k_panic(0, "memoria agotada (límite de Kilo)");
+            if ((size_t)cap > TENAXO_MEM_LIMIT || used > TENAXO_MEM_LIMIT - (size_t)cap + (size_t)b->cap) k_panic(0, "memoria agotada (límite de Tenaxo)");
             unsigned char *q = realloc(b->p, (size_t)cap);
             if (!q) k_panic(0, "memoria agotada");
             k_mem_used = k_mem_used - (size_t)b->cap + (size_t)cap;
@@ -5200,16 +5200,16 @@ static ktext k_text_Int(int64_t v) { char s[32]; int n = snprintf(s, sizeof s, "
 static ktext k_text_Dec(kdec v) { unsigned char s[64]; kbuf b = { s, 0, sizeof s, 2 }; k_fmt_Dec(&b, v); return k_copy(s, b.n); }
 static ktext k_text_Bool(bool v) { return v ? k_static((const unsigned char *)"true", 4) : k_static((const unsigned char *)"false", 5); }
 /* text(xs) para List/Maybe/Result/struct: formatea con k_fmtv_T y copia a Text */
-#define K_KILO_TEXTVAL(FMT, VAL) ({ kbuf _b = { NULL, 0, 0, 1 }; FMT(&_b, VAL); ktext _r = k_copy(_b.p, _b.n); kb_free(&_b); _r; })
+#define K_TENAXO_TEXTVAL(FMT, VAL) ({ kbuf _b = { NULL, 0, 0, 1 }; FMT(&_b, VAL); ktext _r = k_copy(_b.p, _b.n); kb_free(&_b); _r; })
 """
 
 
 PRELUDE_TEST = r"""
-/* (H8) fallo de un assert dentro de un `test fn`: una línea KILO-TEST en stderr (la lee `kilo test`) y el código 72 */
+/* (H8) fallo de un assert dentro de un `test fn`: una línea TENAXO-TEST en stderr (la lee `tenaxo test`) y el código 72 */
 __attribute__((noreturn)) static void k_test_fail(int line, const char *what, const unsigned char *p, int64_t n) {
     if (k_flush_raw() != 0) { _exit(74); }
     char b[1024];
-    int m = snprintf(b, sizeof b, "\001KILO-TEST\t%d\t%.600s\t", line, what);     /* what: ≤ 101 caracteres (≤ 404 bytes) + «assert_eq(…)» */
+    int m = snprintf(b, sizeof b, "\001TENAXO-TEST\t%d\t%.600s\t", line, what);     /* what: ≤ 101 caracteres (≤ 404 bytes) + «assert_eq(…)» */
     if (m < 0) m = 0;
     if ((size_t)m > sizeof b - 330) m = (int)(sizeof b - 330);
     int64_t top = n < 300 ? n : 300;
@@ -5221,18 +5221,18 @@ __attribute__((noreturn)) static void k_test_fail(int line, const char *what, co
 }
 """
 
-# (H8 fix2 n1) Canal de diagnóstico de `kilo test`: SOLO los binarios de `kilo test` (test_mode == "run") llevan este PRELUDE
-# modificado. `kilo test` abre una tubería, la hereda el test en el descriptor KILO_TEST_CHAN (>= 3) y todo lo que el runtime de Kilo
+# (H8 fix2 n1) Canal de diagnóstico de `tenaxo test`: SOLO los binarios de `tenaxo test` (test_mode == "run") llevan este PRELUDE
+# modificado. `tenaxo test` abre una tubería, la hereda el test en el descriptor TENAXO_TEST_CHAN (>= 3) y todo lo que el runtime de Tenaxo
 # escribe en stderr como diagnóstico (mensaje de error de ejecución, registro del assert, desbordamiento de pila, memoria agotada...)
 # se escribe TAMBIÉN en ella. El texto que un test escribe con write_err va por write(2) directo, nunca por este canal; un programa
-# Kilo no puede abrir ni escribir ese descriptor. `kilo test` diagnostica un test SOLO con lo que llega por el canal. El C de
+# Tenaxo no puede abrir ni escribir ese descriptor. `tenaxo test` diagnostica un test SOLO con lo que llega por el canal. El C de
 # run/build no cambia (el PRELUDE normal es byte a byte el de antes) ni importa nada nuevo (getenv/atoi ya estaban).
 _KWA_OLD = "static void k_write_all(int fd, const char *s, size_t n) { while (n) { ssize_t w = write(fd, s, n); if (w <= 0) return; s += w; n -= (size_t)w; } }\n"
 _KWA_NEW = (
-    "static int k_chan = -1;     /* (kilo test) descriptor del canal de diagnóstico, -1 si no hay */\n"
+    "static int k_chan = -1;     /* (tenaxo test) descriptor del canal de diagnóstico, -1 si no hay */\n"
     "static void k_write_raw(int fd, const char *s, size_t n) { while (n) { ssize_t w = write(fd, s, n); if (w <= 0) return; s += w; n -= (size_t)w; } }\n"
     "static void k_write_all(int fd, const char *s, size_t n) { k_write_raw(fd, s, n); if (fd == 2 && k_chan > 2) k_write_raw(k_chan, s, n); }\n"
-    "static void k_chan_init(void) { const char *c = getenv(\"KILO_TEST_CHAN\"); if (c && *c) { int v = atoi(c); if (v > 2) k_chan = v; } }\n")
+    "static void k_chan_init(void) { const char *c = getenv(\"TENAXO_TEST_CHAN\"); if (c && *c) { int v = atoi(c); if (v > 2) k_chan = v; } }\n")
 assert PRELUDE.count(_KWA_OLD) == 1
 PRELUDE_TESTRUN = PRELUDE.replace(_KWA_OLD, _KWA_NEW)
 
@@ -5261,7 +5261,7 @@ PRELUDE_CAPS = r"""
 static int k_fd_r = -1, k_fd_w = -1;
 static char **k_prog_argv = NULL;      /* argumentos del programa (los que van después de `--`) */
 static int k_prog_argc = 0;
-/* Texto ajeno (un argumento, una ruta) dentro de un mensaje: sin caracteres de control, igual que vis() en kilo.py (C0, DEL, C1,
+/* Texto ajeno (un argumento, una ruta) dentro de un mensaje: sin caracteres de control, igual que vis() en tenaxo.py (C0, DEL, C1,
    controles bidireccionales, U+2028/2029, BOM y bytes que no son UTF-8 se escriben \\x1b, \\u202e...), como mucho 200 bytes. */
 static void k_write_vis(const char *a) {
     const unsigned char *p = (const unsigned char *)a;
@@ -5283,7 +5283,7 @@ static void k_write_vis(const char *a) {
     }
 }
 __attribute__((noreturn)) static void k_usage(const char *m, const char *a) {
-    k_write_all(2, "kilo: ", 6); k_write_all(2, m, strlen(m));
+    k_write_all(2, "tenaxo: ", 8); k_write_all(2, m, strlen(m));
     if (a) { k_write_all(2, " '", 2); k_write_vis(a); k_write_all(2, "'", 1); }
     static const char h[] = "\nuso: programa [--allow read|write|stderr|args|clock|read:DIR|write:DIR]... [-- argumentos...]\n";
     k_write_all(2, h, sizeof h - 1);
@@ -5467,7 +5467,7 @@ static int64_t k_write_in(int base, ktext p, ktext data, const char **why) {
         mode = a.st_mode & 0777; gid_old = a.st_gid; exists = true;
     } else if (errno != ENOENT) { er = errno; goto out; }
     {
-        /* m4-r5: nombre temporal ".kilo-w.<64 bits del kernel>" (getrandom): ninguna dirección de memoria (no filtra el ASLR)
+        /* m4-r5: nombre temporal ".tenaxo-w.<64 bits del kernel>" (getrandom): ninguna dirección de memoria (no filtra el ASLR)
            ni un contador predecible; O_EXCL decide, y se reintenta con un nombre nuevo si ya existe (hasta 32 veces). Si
            getrandom no está disponible (seccomp, kernel viejo) se usa un contador de proceso mezclado: el nombre sigue siendo
            único por O_EXCL, solo que predecible (un atacante con escritura en la capa ya puede ocupar nombres: EEXIST). */
@@ -5477,7 +5477,7 @@ static int64_t k_write_in(int base, ktext p, ktext data, const char **why) {
             uint64_t rnd = 0;
             ssize_t g = getrandom(&rnd, sizeof rnd, GRND_NONBLOCK);
             if (g != (ssize_t)sizeof rnd) rnd = k_mix64(++ctr ^ k_seed0);
-            snprintf(tmp, sizeof tmp, ".kilo-w.%016llx", (unsigned long long)rnd);
+            snprintf(tmp, sizeof tmp, ".tenaxo-w.%016llx", (unsigned long long)rnd);
             fd = openat(dfd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | O_NOCTTY, 0600);
             if (fd < 0 && errno != EEXIST) { er = errno; goto out; }
         }
@@ -5585,7 +5585,7 @@ static @RT@ k_io_read_file(int64_t caps, ktext path) {
     if (st.st_size > K_MAX_FILE) { close(fd); return (@RT@){ .ok = false, .err = K_ERR_TEXT("K092: archivo demasiado grande (máx. 64 MiB)") }; }
     int64_t size = (int64_t)st.st_size;
     if (size == 0) { close(fd); return (@RT@){ .ok = true, .v = K_EMPTY }; }
-    if ((size_t)size + sizeof(ktbuf) + K_OVERHEAD > KILO_MEM_LIMIT - k_mem_used) { close(fd); return (@RT@){ .ok = false, .err = K_ERR_TEXT("K092: no cabe en la memoria del programa") }; }
+    if ((size_t)size + sizeof(ktbuf) + K_OVERHEAD > TENAXO_MEM_LIMIT - k_mem_used) { close(fd); return (@RT@){ .ok = false, .err = K_ERR_TEXT("K092: no cabe en la memoria del programa") }; }
     ktbuf *b = k_new_tbuf(size);
     int64_t n = 0;
     while (n < size) {
@@ -5734,13 +5734,13 @@ static ktext k_t_alloc(int64_t n, ktbuf **out) {      /* texto nuevo de n > 0 by
     ktbuf *nb = k_new_tbuf(n); nb->used = n; *out = nb; return (ktext){ nb->data, n, nb };
 }
 /* índice del primer `sub` (no vacío) en s a partir de pos, o -1.
-   Solo con --sanitize (KILO_CHECK_LEAKS / ASan; en modo normal, búsqueda directa, m-b r2).
+   Solo con --sanitize (TENAXO_CHECK_LEAKS / ASan; en modo normal, búsqueda directa, m-b r2).
    Ventanas que se duplican (m1-r6): memmem sobre TODO el resto del texto es lineal en glibc, pero el interceptor de ASan
    (--sanitize) comprueba el rango entero en cada llamada: con una coincidencia por byte, split/replace eran cuadráticos
    (800 k → 3,3 s, 10 MiB > 40 s). Con ventanas de sub.n+256 bytes que se duplican en cada fallo, cada llamada cuesta
    O(distancia hasta la coincidencia + sub.n): el total sigue siendo lineal también bajo ASan. Una coincidencia que cruza el
    borde de una ventana no se pierde: la siguiente ventana empieza en from+len-sub.n+1. */
-#if defined(__SANITIZE_ADDRESS__) || defined(KILO_CHECK_LEAKS)
+#if defined(__SANITIZE_ADDRESS__) || defined(TENAXO_CHECK_LEAKS)
 static int64_t k_t_next(ktext s, int64_t pos, ktext sub) {
     if (sub.n > s.n - pos) return -1;
     int64_t from = pos, w = sub.n > INT64_MAX - 256 ? INT64_MAX : sub.n + 256;
@@ -6041,7 +6041,7 @@ class ModCtx:
 class SymTable:
     """Tabla de símbolos del nivel superior de UN módulo, sacada de los nodos que devuelve el parser (pase esqueleto):
     decls: [{kind: fn|struct|enum, name, tok, pub, variants: [(nombre, pieza)]}], imports: [(pieza de la ruta, pieza del
-    alias | None, pieza `import`)], use_io: ¿hay `use io`?, use_tok. err: el KiloError del esqueleto (la tabla es parcial:
+    alias | None, pieza `import`)], use_io: ¿hay `use io`?, use_tok. err: el TenaxoError del esqueleto (la tabla es parcial:
     lo leído hasta el error); el análisis completo del módulo lo vuelve a lanzar o lanza el que encuentre antes. `rest`: las piezas
     que quedaron sin leer; de ellas solo salen los nombres de struct (para que `S { … }` se siga reconociendo antes del error)."""
     def __init__(self, items, err=None, rest=()):
@@ -6067,7 +6067,7 @@ def skeleton_table(toks, idx=0):
     p = Parser(toks, ModCtx(idx, {}, {}, False) if idx else None, skeleton=True)
     try:
         p.program(items)
-    except KiloError as e:
+    except TenaxoError as e:
         rest = toks[p.i:]
         if any(a.kind == "name" and a.val == "import" and b.kind == "str" for a, b in zip(rest, rest[1:])):
             raise       # hay módulos sin leer: el análisis completo daría errores falsos donde se usan
@@ -6087,8 +6087,8 @@ def _names_in(toks, acc):
 
 def import_parts(path, tok):
     """Valida la ruta de un import y la devuelve como lista de componentes. K026 si no es una ruta del proyecto."""
-    def bad(msg, hint='rutas de proyecto como "util.kilo" o "lib/util.kilo"'):
-        raise KiloError("K026", f"ruta de import no válida: {msg}", tok.line, tok.col, hint)
+    def bad(msg, hint='rutas de proyecto como "util.tnax" o "lib/util.tnax"'):
+        raise TenaxoError("K026", f"ruta de import no válida: {msg}", tok.line, tok.col, hint)
     if "\0" in path:
         bad("contiene un byte NUL")
     if path == "":
@@ -6104,8 +6104,8 @@ def import_parts(path, tok):
         if not PATH_COMP_RE.match(c):
             bad(f"el componente {c[:40]!r} usa caracteres no permitidos (solo letras ASCII, cifras, _ . -; sin empezar por . o -)")
     last = parts[-1]
-    if not last.endswith(".kilo") or len(last) == len(".kilo"):
-        bad("el archivo debe llevar la extensión .kilo")
+    if not last.endswith(".tnax") or len(last) == len(".tnax"):
+        bad("el archivo debe llevar la extensión .tnax")
     return parts
 
 
@@ -6114,12 +6114,12 @@ def _check_module_node(st, parts, tok):
     import stat
     name = "/".join(parts)
     if stat.S_ISLNK(st.st_mode):
-        raise KiloError("K027", f"no se puede leer el módulo '{name}': es un enlace simbólico; los enlaces simbólicos no se siguen",
+        raise TenaxoError("K027", f"no se puede leer el módulo '{name}': es un enlace simbólico; los enlaces simbólicos no se siguen",
                         tok.line, tok.col, "el archivo debe existir dentro de la carpeta raíz del proyecto")
     if not stat.S_ISREG(st.st_mode):
-        raise KiloError("K027", f"'{name}' no es un archivo regular", tok.line, tok.col)
+        raise TenaxoError("K027", f"'{name}' no es un archivo regular", tok.line, tok.col)
     if st.st_nlink != 1:
-        raise KiloError("K027", f"el módulo '{name}' tiene {st.st_nlink} nombres (enlace duro): un módulo debe tener un solo nombre",
+        raise TenaxoError("K027", f"el módulo '{name}' tiene {st.st_nlink} nombres (enlace duro): un módulo debe tener un solo nombre",
                         tok.line, tok.col, "copia el archivo dentro del proyecto en vez de enlazarlo")
 
 
@@ -6164,15 +6164,15 @@ def read_confined(rootfd, parts, tok):
             st0 = os.fstat(pfd)
             _check_module_node(st0, parts, tok)
             if not _proc_is_procfs():
-                raise KiloError("K027", f"no se puede leer el módulo '{'/'.join(parts)}': /proc no está disponible (se necesita para abrir sin riesgo el archivo ya comprobado)",
-                                tok.line, tok.col, "monta /proc o ejecuta Kilo en un sistema Linux con procfs")
+                raise TenaxoError("K027", f"no se puede leer el módulo '{'/'.join(parts)}': /proc no está disponible (se necesita para abrir sin riesgo el archivo ya comprobado)",
+                                tok.line, tok.col, "monta /proc o ejecuta Tenaxo en un sistema Linux con procfs")
             denied = "sin permiso de lectura"
             fd = os.open(f"/proc/self/fd/{pfd}", os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
         finally:
             os.close(pfd)
         st1 = os.fstat(fd)      # lo abierto es lo mirado (sin carrera): mismo nodo, y vuelve a cumplir las reglas
         if (st1.st_dev, st1.st_ino) != (st0.st_dev, st0.st_ino):
-            raise KiloError("K027", f"'{'/'.join(parts)}' cambió mientras se leía", tok.line, tok.col)
+            raise TenaxoError("K027", f"'{'/'.join(parts)}' cambió mientras se leía", tok.line, tok.col)
         _check_module_node(st1, parts, tok)
         chunks, total = [], 0
         while total <= MAX_SOURCE_BYTES:
@@ -6192,7 +6192,7 @@ def read_confined(rootfd, parts, tok):
             why = denied
         else:
             why = e.strerror or "no se puede leer"
-        raise KiloError("K027", f"no se puede leer el módulo '{'/'.join(parts)}': {why}", tok.line, tok.col,
+        raise TenaxoError("K027", f"no se puede leer el módulo '{'/'.join(parts)}': {why}", tok.line, tok.col,
                         "el archivo debe existir dentro de la carpeta raíz: la del archivo principal o, con `check` y `test`, la de --root DIR") from None
     finally:
         if fd >= 0:
@@ -6231,13 +6231,13 @@ def link_program(src, path, root=None, key=None):
         return items, [main]
     if not path:
         t = imports0[0][2]
-        raise KiloError("K027", "import necesita un archivo principal en disco (la carpeta raíz del proyecto)", t.line, t.col)
+        raise TenaxoError("K027", "import necesita un archivo principal en disco (la carpeta raíz del proyecto)", t.line, t.col)
     root = root or os.path.dirname(path) or "."
     try:
         rootfd = os.open(root, os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)      # O_PATH: basta el permiso de paso, como sin imports
     except OSError as e:
         t = imports0[0][2]
-        raise KiloError("K027", f"no se puede abrir la carpeta del proyecto: {e.strerror}", t.line, t.col)
+        raise TenaxoError("K027", f"no se puede abrir la carpeta del proyecto: {e.strerror}", t.line, t.col)
     try:
         modules, by_key, order, total = [main], {main.key: main}, [], [len(src.encode("utf-8"))]
         reserved_alias = RESERVED | PRIMS | GENERICS | GENERICS2 | KEYWORDS | set(BUILTINS) | {"Fn", "Ctx", "import", "pub", "use", "as"}
@@ -6251,47 +6251,47 @@ def link_program(src, path, root=None, key=None):
                 try:
                     p = raw.decode("utf-8")
                 except UnicodeDecodeError:
-                    raise KiloError("K026", "ruta de import no válida: no es UTF-8", st.line, st.col)
+                    raise TenaxoError("K026", "ruta de import no válida: no es UTF-8", st.line, st.col)
                 parts = import_parts(p, st)
                 ckey = "/".join(parts)
                 if ckey in stack:
                     chain = stack[stack.index(ckey):] + [ckey]
-                    raise KiloError("K028", "ciclo de importaciones: " + " -> ".join(chain), st.line, st.col,
+                    raise TenaxoError("K028", "ciclo de importaciones: " + " -> ".join(chain), st.line, st.col,
                                     "los módulos no pueden importarse en círculo; mueve lo común a un tercer módulo")
                 stem = parts[-1][:-5]
                 alias = atok.val if atok else stem
                 at = atok or st
                 if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", alias):
-                    raise KiloError("K079", f"el nombre del módulo '{alias}' no es un identificador", at.line, at.col,
+                    raise TenaxoError("K079", f"el nombre del módulo '{alias}' no es un identificador", at.line, at.col,
                                     f'usa un alias: import "{ckey}" as nombre')
                 if alias in reserved_alias or (io0 and alias in IO_FNS):
-                    raise KiloError("K079", f"el alias '{alias}' está reservado", at.line, at.col, "elige otro con `as`")
+                    raise TenaxoError("K079", f"el alias '{alias}' está reservado", at.line, at.col, "elige otro con `as`")
                 if alias in seen_alias:
-                    raise KiloError("K079", f"el nombre de módulo '{alias}' ya lo usa otro import de este archivo", at.line, at.col,
+                    raise TenaxoError("K079", f"el nombre de módulo '{alias}' ya lo usa otro import de este archivo", at.line, at.col,
                                     f'usa `as` para distinguirlos: import "{ckey}" as otro_nombre')
                 if ckey in seen_key:
-                    raise KiloError("K079", f"'{ckey}' ya está importado en este archivo", st.line, st.col)
+                    raise TenaxoError("K079", f"'{ckey}' ya está importado en este archivo", st.line, st.col)
                 if any(d["name"] == alias or any(v[0] == alias for v in d["variants"]) for d in decls):
-                    raise KiloError("K079", f"el nombre de módulo '{alias}' choca con una declaración de este archivo", at.line, at.col,
+                    raise TenaxoError("K079", f"el nombre de módulo '{alias}' choca con una declaración de este archivo", at.line, at.col,
                                     "cambia el alias con `as`")
                 seen_alias[alias], seen_key[ckey] = True, True
                 child = by_key.get(ckey)
                 if child is None:
                     if len(modules) >= MAX_MODULES:
-                        raise KiloError("K029", f"demasiados módulos (máximo {MAX_MODULES})", st.line, st.col)
+                        raise TenaxoError("K029", f"demasiados módulos (máximo {MAX_MODULES})", st.line, st.col)
                     if len(stack) >= MAX_IMPORT_DEPTH:
-                        raise KiloError("K029", f"cadena de importaciones demasiado larga (máximo {MAX_IMPORT_DEPTH} niveles): "
+                        raise TenaxoError("K029", f"cadena de importaciones demasiado larga (máximo {MAX_IMPORT_DEPTH} niveles): "
                                         + " -> ".join(stack + [ckey]), st.line, st.col)
                     data = read_confined(rootfd, parts, st)
                     if len(data) > MAX_SOURCE_BYTES:
-                        raise KiloError("K000", f"el módulo '{ckey}' es demasiado grande (máximo {MAX_SOURCE_BYTES} bytes)", st.line, st.col)
+                        raise TenaxoError("K000", f"el módulo '{ckey}' es demasiado grande (máximo {MAX_SOURCE_BYTES} bytes)", st.line, st.col)
                     total[0] += len(data)
                     if total[0] > MAX_TOTAL_BYTES:
-                        raise KiloError("K029", f"el programa completo pasa de {MAX_TOTAL_BYTES} bytes entre todos los módulos", st.line, st.col)
+                        raise TenaxoError("K029", f"el programa completo pasa de {MAX_TOTAL_BYTES} bytes entre todos los módulos", st.line, st.col)
                     try:
                         text = data.decode("utf-8")
                     except UnicodeDecodeError as e:
-                        raise KiloError("K000", f"el módulo '{ckey}' no es UTF-8 válido (byte {e.start})", st.line, st.col)
+                        raise TenaxoError("K000", f"el módulo '{ckey}' no es UTF-8 válido (byte {e.start})", st.line, st.col)
                     idx = len(modules)
                     child = Module(idx, ckey, os.path.join(root, ckey) if root != "." or os.path.dirname(path) else ckey, None)
                     modules.append(child)
@@ -6321,7 +6321,7 @@ def link_program(src, path, root=None, key=None):
                 if len(chain) == MAX_IMPORT_DEPTH + 1:
                     edge = st_
                 cur = nxt
-            raise KiloError("K029", f"cadena de importaciones demasiado larga (máximo {MAX_IMPORT_DEPTH} niveles): "
+            raise TenaxoError("K029", f"cadena de importaciones demasiado larga (máximo {MAX_IMPORT_DEPTH} niveles): "
                             + " -> ".join(chain), edge.line, edge.col)
         # ---- nombres internos: no coinciden con ningún identificador escrito en ningún módulo
         avoid = set()
@@ -6348,7 +6348,7 @@ def link_program(src, path, root=None, key=None):
 
             def dup(name, tok, what):
                 if name in seen:
-                    raise KiloError("K011", f"{what} '{name}' ya existe en este módulo", tok.line, tok.col, CLASH_HINT)
+                    raise TenaxoError("K011", f"{what} '{name}' ya existe en este módulo", tok.line, tok.col, CLASH_HINT)
                 seen[name] = tok
             for d in m.decls:
                 nm, tok = d["name"], d["tok"]
@@ -6357,18 +6357,18 @@ def link_program(src, path, root=None, key=None):
                         if m.idx == 0:
                             seen[nm] = tok
                             continue
-                        raise KiloError("K085", "`main` solo existe en el módulo principal", tok.line, tok.col,
+                        raise TenaxoError("K085", "`main` solo existe en el módulo principal", tok.line, tok.col,
                                         f"'{m.key}' es un módulo: quita su main o llámalo de otra forma")
                     if nm in BUILTINS or nm == "None" or (io0 and (nm in IO_FNS or nm == "Ctx")):
-                        raise KiloError("K011", f"la función '{nm}' ya existe o es interna", tok.line, tok.col)
+                        raise TenaxoError("K011", f"la función '{nm}' ya existe o es interna", tok.line, tok.col)
                     dup(nm, tok, "la función")
                 else:
                     if (nm in PRIMS | GENERICS | GENERICS2 or nm in RESERVED or nm == "Fn" or (io0 and nm == "Ctx")):
-                        raise KiloError("K011", f"el tipo '{nm}' ya existe o está reservado", tok.line, tok.col)
+                        raise TenaxoError("K011", f"el tipo '{nm}' ya existe o está reservado", tok.line, tok.col)
                     dup(nm, tok, "el tipo")
                     for vn, vt in d["variants"]:
                         if vn in PRIMS | GENERICS | GENERICS2 or vn in RESERVED or (io0 and vn == "Ctx"):
-                            raise KiloError("K011", f"la variante '{vn}' ya existe como nombre", vt.line, vt.col,
+                            raise TenaxoError("K011", f"la variante '{vn}' ya existe como nombre", vt.line, vt.col,
                                             "cada variante tiene un nombre único en todo el programa")
                         dup(vn, vt, "la variante")
         for m in order:
@@ -6424,7 +6424,7 @@ def link_program(src, path, root=None, key=None):
                                 _type_names(vt, used)
                     leak = sorted(used & priv_types)
                     if leak:
-                        raise KiloError("K078", f"'{it['plain']}' es `pub` pero su firma usa el tipo privado '{leak[0]}'",
+                        raise TenaxoError("K078", f"'{it['plain']}' es `pub` pero su firma usa el tipo privado '{leak[0]}'",
                                         it["tok"].line, it["tok"].col, "marca ese tipo `pub` o no lo uses en la interfaz pública")
             items_all.extend(its)
         return items_all, [m for m in modules]
@@ -6432,7 +6432,7 @@ def link_program(src, path, root=None, key=None):
         os.close(rootfd)
 
 
-# ---------------------------------------------------------------- kilo fmt (H8)
+# ---------------------------------------------------------------- tenaxo fmt (H8)
 FMT_WIDTH = 100          # un literal de lista/mapa/struct o una lista de argumentos que pasa de este ancho (con su sangría) se parte en una línea por elemento
 FMT_PREC = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3, "+": 4, "-": 4, "*": 5, "/": 5, "%": 5}
 FMT_SKIP = {"d", "sl", "el", "cl", "ol", "elses"}
@@ -6639,7 +6639,7 @@ class Formatter:
             return self.container(e["name"] + " {", "}", e, ind, brace=True)
         if k == "lambda":
             return self.lambda_(e, ind)
-        raise KiloError("K910", f"fmt: nodo desconocido {k}", 1, 1)
+        raise TenaxoError("K910", f"fmt: nodo desconocido {k}", 1, 1)
 
     def el_text(self, el, ind):
         if isinstance(el, tuple):
@@ -6816,7 +6816,7 @@ class Formatter:
         if k == "match":
             arms = " ".join(self.arm_head(a) + " " + self.iblock(a["body"]) for a in st["arms"])
             return "match " + self.ex(st["subj"], 0) + " {" + (" " + arms + " " if arms else "") + "}"
-        raise KiloError("K910", f"fmt: instrucción desconocida {k}", 1, 1)
+        raise TenaxoError("K910", f"fmt: instrucción desconocida {k}", 1, 1)
 
     @staticmethod
     def arm_head(a):
@@ -6887,7 +6887,7 @@ class Formatter:
             self.flush(st["cl"], ind + 4)
             self.close_block(ind, hidx, st["cl"])
         else:
-            raise KiloError("K910", f"fmt: instrucción desconocida {k}", 1, 1)
+            raise TenaxoError("K910", f"fmt: instrucción desconocida {k}", 1, 1)
 
     def s_if(self, st, ind):
         pad = " " * ind
@@ -6976,7 +6976,7 @@ class Formatter:
             self.block_body(it["body"], 0)
             self.close_block(0, hidx, it["body"].cl)
         else:
-            raise KiloError("K910", f"fmt: declaración desconocida {k}", 1, 1)
+            raise TenaxoError("K910", f"fmt: declaración desconocida {k}", 1, 1)
 
 
 def fmt_parse(src):
@@ -6990,12 +6990,12 @@ def fmt_parse(src):
         try:
             p = raw.decode("utf-8")
         except UnicodeDecodeError:
-            raise KiloError("K026", "ruta de import no válida: no es UTF-8", st.line, st.col)
+            raise TenaxoError("K026", "ruta de import no válida: no es UTF-8", st.line, st.col)
         parts = import_parts(p, st)
         alias = atok.val if atok else parts[-1][:-5]
         at = atok or st
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", alias):
-            raise KiloError("K079", f"el nombre del módulo '{alias}' no es un identificador", at.line, at.col,
+            raise TenaxoError("K079", f"el nombre del módulo '{alias}' no es un identificador", at.line, at.col,
                             f'usa un alias: import "{"/".join(parts)}" as nombre')
         aliases.add(alias)
     items = Parser(toks, None, table, fmt_aliases=aliases).program()
@@ -7003,27 +7003,27 @@ def fmt_parse(src):
 
 
 def fmt_source(src_bytes):
-    """kilo fmt: devuelve el texto formateado. Antes de devolverlo se COMPRUEBA que (1) su AST es idéntico al del original,
+    """tenaxo fmt: devuelve el texto formateado. Antes de devolverlo se COMPRUEBA que (1) su AST es idéntico al del original,
     (2) conserva todos los comentarios y (3) formatearlo otra vez no cambia nada; si algo falla, K910 y no se modifica nada."""
     if len(src_bytes) > MAX_SOURCE_BYTES:
-        raise KiloError("K000", f"archivo demasiado grande (máximo {MAX_SOURCE_BYTES} bytes)", 1, 1)
+        raise TenaxoError("K000", f"archivo demasiado grande (máximo {MAX_SOURCE_BYTES} bytes)", 1, 1)
     try:
         src = src_bytes.decode("utf-8")
     except UnicodeDecodeError as e:
-        raise KiloError("K000", f"el archivo no es UTF-8 válido (byte {e.start})", 1, 1)
+        raise TenaxoError("K000", f"el archivo no es UTF-8 válido (byte {e.start})", 1, 1)
     items, comments = fmt_parse(src)
     text = Formatter(items, comments).render()
 
     def bad(why):
-        return KiloError("K910", f"el formateador no pudo garantizar que el programa no cambia ({why}); no se modificó nada", 1, 1,
-                         "reporta este archivo como un error de `kilo fmt`")
+        return TenaxoError("K910", f"el formateador no pudo garantizar que el programa no cambia ({why}); no se modificó nada", 1, 1,
+                         "reporta este archivo como un error de `tenaxo fmt`")
     try:
         items2, comments2 = fmt_parse(text)
-    except KiloError as e2:
+    except TenaxoError as e2:
         if e2.code == "K025":       # (se agotó la CPU del compilador durante la comprobación)
             raise
         if e2.code == "K024":       # (o2) un límite conocido, no un defecto: las comas finales añaden piezas
-            raise KiloError("K910", "el programa formateado pasaría del límite de piezas (K024: las comas finales de las listas partidas "
+            raise TenaxoError("K910", "el programa formateado pasaría del límite de piezas (K024: las comas finales de las listas partidas "
                             "añaden piezas); no se modificó nada", 1, 1, "divide el archivo en módulos más pequeños") from None
         raise bad("la salida no se vuelve a leer") from None
     if fmt_norm(items) != fmt_norm(items2):
@@ -7078,13 +7078,13 @@ LAST_TESTS = []     # (H8) [(nombre, línea)] de los `test fn` del último progr
 
 def compile_src(src_bytes, path=None, tests="ignore", root=None, key=None):
     """tests: "ignore" (run/build/c: los `test fn` se leen pero no se comprueban ni se generan), "check" (se comprueban) o
-    "run" (se comprueban y el ejecutable es el de `kilo test`: sin main obligatorio, un test por proceso)."""
+    "run" (se comprueban y el ejecutable es el de `tenaxo test`: sin main obligatorio, un test por proceso)."""
     if len(src_bytes) > MAX_SOURCE_BYTES:
-        raise KiloError("K000", f"archivo demasiado grande (máximo {MAX_SOURCE_BYTES} bytes)", 1, 1)
+        raise TenaxoError("K000", f"archivo demasiado grande (máximo {MAX_SOURCE_BYTES} bytes)", 1, 1)
     try:
         src = src_bytes.decode("utf-8")
     except UnicodeDecodeError as e:
-        raise KiloError("K000", f"el archivo no es UTF-8 válido (byte {e.start})", 1, 1)
+        raise TenaxoError("K000", f"el archivo no es UTF-8 válido (byte {e.start})", 1, 1)
     global LAST_IO, LAST_MODULES
     items, mods = link_program(src, path, root, key)
     global LAST_TESTS
@@ -7112,11 +7112,11 @@ CFLAGS = ["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-funct
 # programa nunca ejecuta. Con -Werror eso era un K901 en un programa válido (kt_cmp, kt_slice, trim_end(" "), pad con relleno
 # "", repeat con un Int enorme: tres rondas seguidas, SPEC §5.6). Siguen siendo AVISOS (no errores): el resto de -Wall -Wextra
 # sigue con -Werror. La seguridad de memoria no descansa en estos avisos sino en `k_sz`/comprobaciones del preludio, en
-# _FORTIFY_SOURCE=3 y en la batería con ASan+UBSan; ver también KILO_TEST_STRICT_C.
+# _FORTIFY_SOURCE=3 y en la batería con ASan+UBSan; ver también TENAXO_TEST_STRICT_C.
 FLOW_WARNINGS = ["array-bounds", "stringop-overflow", "stringop-overread", "stringop-truncation", "restrict",
                  "free-nonheap-object", "alloc-size-larger-than=", "alloc-zero", "nonnull", "maybe-uninitialized",
                  "aggressive-loop-optimizations", "format-overflow", "format-truncation", "use-after-free", "dangling-pointer"]
-STRICT_C = False       # solo pruebas (KILO_TEST_STRICT_C=1): los avisos de flujo vuelven a ser errores
+STRICT_C = False       # solo pruebas (TENAXO_TEST_STRICT_C=1): los avisos de flujo vuelven a ser errores
 GCC_MEM = 1 << 30      # límite de memoria virtual de cada proceso de gcc (cc1, as, ld)
 GCC_CPU = 120          # segundos de CPU de cada proceso de gcc
 GCC_SAN_FACTOR = 2     # con --sanitize el código instrumentado cuesta más de compilar: el doble de memoria, CPU y plazo
@@ -7132,7 +7132,7 @@ class EnvProblem(Exception):
 
 
 class StdoutError(Exception):
-    """No se pudo escribir en la salida estándar de Kilo (cerrada, disco lleno...): código 74."""
+    """No se pudo escribir en la salida estándar de Tenaxo (cerrada, disco lleno...): código 74."""
     def __init__(self, err):
         super().__init__(str(err))
         self.errno = err
@@ -7154,7 +7154,7 @@ _TEMPS = []
 
 def _check_signal():
     """Una excepción lanzada dentro de un finalizador o de una retrollamada de Python se pierde («Exception ignored in…»): quien repite
-    trabajo largo (cada test) y la salida de Kilo miran aquí si llegó una señal que nadie vio."""
+    trabajo largo (cada test) y la salida de Tenaxo miran aquí si llegó una señal que nadie vio."""
     if _SIGST["seen"] is not None and not _SIGST["hold"]:
         raise Interrupted(_SIGST["seen"])
 
@@ -7184,8 +7184,8 @@ class _Hold:
 
 def spawn(cmd, group, **kw):
     """subprocess.Popen que queda apuntado para la limpieza. group=True: el hijo es líder de una sesión (y grupo) propia, de modo que
-    al matarlo caen también sus descendientes (cc1, as, ld). El programa de `kilo run` va en el grupo de Kilo (group=False):
-    necesita la terminal para leer, y un programa Kilo no puede crear procesos."""
+    al matarlo caen también sus descendientes (cc1, as, ld). El programa de `tenaxo run` va en el grupo de Tenaxo (group=False):
+    necesita la terminal para leer, y un programa Tenaxo no puede crear procesos."""
     with _Hold():
         p = subprocess.Popen(cmd, start_new_session=group, **kw)
         _CHILDREN[p.pid] = (p, group)
@@ -7249,7 +7249,7 @@ def gcc_limits(sanitize):
 
 
 def _too_slow(_sig, _frame):
-    raise KiloError("K025", f"el programa es demasiado complejo para compilarlo dentro de los límites ({COMPILER_CPU} s de CPU)", 1, 1,
+    raise TenaxoError("K025", f"el programa es demasiado complejo para compilarlo dentro de los límites ({COMPILER_CPU} s de CPU)", 1, 1,
                     "divide el programa en funciones más pequeñas")
 
 
@@ -7292,7 +7292,7 @@ def _safe_path_var():
 def _c_env():
     """(auditoría global B2) Entorno de gcc por LISTA BLANCA: solo PATH (absoluto). Así no llegan CPATH, C_INCLUDE_PATH, LIBRARY_PATH,
     COMPILER_PATH, GCC_EXEC_PREFIX, GCC_COMPARE_DEBUG, COLLECT_*, DEPENDENCIES_OUTPUT, SUNPRO_DEPENDENCIES, LD_*, TMPDIR... ni las que
-    gcc añada mañana. LC_ALL=C: los mensajes que Kilo reconoce no dependen del idioma (m-a r2). TMPDIR=. : los intermedios de gcc
+    gcc añada mañana. LC_ALL=C: los mensajes que Tenaxo reconoce no dependen del idioma (m-a r2). TMPDIR=. : los intermedios de gcc
     van a la carpeta privada (su carpeta actual). PWD=/proc/self/cwd: con -g, gcc anota PWD como carpeta de compilación si es la
     actual; así el binario de --sanitize no lleva la ruta temporal ni, por tanto, el nombre del usuario (o5)."""
     return {"PATH": _safe_path_var(), "LC_ALL": "C", "LANG": "C", "TMPDIR": ".", "PWD": "/proc/self/cwd"}
@@ -7302,7 +7302,7 @@ def find_gcc():
     import shutil
     gcc = shutil.which("gcc", path=_safe_path_var())
     if gcc is None:
-        raise EnvProblem("no se encuentra gcc: Kilo lo necesita para compilar; instálalo (p. ej. apt install gcc) o añade su carpeta "
+        raise EnvProblem("no se encuentra gcc: Tenaxo lo necesita para compilar; instálalo (p. ej. apt install gcc) o añade su carpeta "
                          "(ruta absoluta) a PATH")
     return gcc
 
@@ -7334,11 +7334,11 @@ def build_c(csrc, d, sanitize=False, mem_mb=None):
     if csrc.count("\n") > BIG_C_LINES:
         flags = [f if f != "-O2" else "-O1" for f in flags]   # funciones enormes: optimización más ligera
     if mem_mb:
-        flags.append(f"-DKILO_MEM_LIMIT=((size_t){mem_mb}<<20)")
+        flags.append(f"-DTENAXO_MEM_LIMIT=((size_t){mem_mb}<<20)")
     if sanitize:
         flags = [f for f in flags if not f.startswith("-D_FORTIFY")] + [
-            "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-DKILO_NO_SIGNALS",
-            "-DKILO_CHECK_LEAKS"]
+            "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-DTENAXO_NO_SIGNALS",
+            "-DTENAXO_CHECK_LEAKS"]
     mem, cpu, wall = gcc_limits(sanitize)
 
     def limits():
@@ -7387,7 +7387,7 @@ def reopen_regular(pfd):
 
 
 def looks_built(path):
-    """¿Es un ejecutable ELF (lo que deja `kilo build`)? Solo se abre si es un archivo regular (m3)."""
+    """¿Es un ejecutable ELF (lo que deja `tenaxo build`)? Solo se abre si es un archivo regular (m3)."""
     try:
         pfd = os.open(path, os.O_PATH | os.O_CLOEXEC)
         try:
@@ -7433,7 +7433,7 @@ def install_binary(built, out):
             pass
         with open(built, "rb") as src:
             with _Hold():
-                cand = f".{stem}.kilo-{secrets.token_hex(8)}.tmp"
+                cand = f".{stem}.tenaxo-{secrets.token_hex(8)}.tmp"
                 fd = os.open(cand, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=dfd)
                 tmp = cand
             with os.fdopen(fd, "wb") as dst:
@@ -7484,7 +7484,7 @@ def out_path_problem(out, src, default=False):
     if not os.access(d, os.W_OK | os.X_OK, effective_ids=True):
         return "sin permiso de escritura en la carpeta (el binario se escribe en un archivo nuevo y se coloca con rename)"
     if default and st is not None and not looks_built(out):
-        # (o1) `kilo build datos.csv.kilo` no puede llevarse por delante `datos.csv`
+        # (o1) `tenaxo build datos.csv.tnax` no puede llevarse por delante `datos.csv`
         return "ya existe y no es un programa compilado; elige el nombre con -o RUTA (con -o se sustituye)"
     return None
 
@@ -7578,17 +7578,17 @@ def report(e, path, as_json):
 
 
 def report_fault(code, msg, path, as_json, **extra):
-    """Fallo que no es del programa (K900 y K901: error de Kilo; K903: del equipo): con --json también sale una línea JSON (o6)."""
+    """Fallo que no es del programa (K900 y K901: error de Tenaxo; K903: del equipo): con --json también sale una línea JSON (o6)."""
     if as_json:
         print_json({"ok": False, "file": raw_path(path), "code": code, "message": msg, **extra})
-    print(f"kilo: {safe(msg)}", file=sys.stderr)
+    print(f"tenaxo: {safe(msg)}", file=sys.stderr)
 
 
 def unreadable(path, why, as_json):
     """El archivo de la orden no se puede leer (código 1): mensaje en stderr y, con --json, también su línea en stdout (K000, sin posición)."""
     if as_json:
         print_json({"ok": False, "file": raw_path(path), "code": "K000", "message": f"no se puede leer el archivo: {why}"})
-    print(f"kilo: no se puede leer {safe_path(path)}: {why}", file=sys.stderr)
+    print(f"tenaxo: no se puede leer {safe_path(path)}: {why}", file=sys.stderr)
 
 
 def open_dir(path):
@@ -7602,7 +7602,7 @@ def same_file(a, b):
 
 
 def atomic_write(dfd, base, data, st):
-    """(H8) escritura atómica de `kilo fmt --write`: temporal nuevo en la MISMA carpeta (O_EXCL|O_NOFOLLOW, nombre aleatorio),
+    """(H8) escritura atómica de `tenaxo fmt --write`: temporal nuevo en la MISMA carpeta (O_EXCL|O_NOFOLLOW, nombre aleatorio),
     fsync y rename sobre el nombre final (el rename reemplaza el nombre, nunca sigue un enlace simbólico final).
     (m2 de la auditoría global r2) `dfd` es el descriptor de carpeta con el que se leyó el original: la ruta no se resuelve otra vez, así
     que cambiar `d` por un enlace a otra carpeta no desvía la escritura. Justo antes del rename, el nombre debe seguir siendo el
@@ -7637,7 +7637,7 @@ def atomic_write(dfd, base, data, st):
                 cur = os.fstat(tfd)
                 if cur.st_uid != st.st_uid or cur.st_gid != st.st_gid:
                     raise OSError(f"no se puede conservar el propietario ({st.st_uid}:{st.st_gid}) del archivo: no se reescribe "
-                                  "(ejecuta kilo fmt --write con el mismo usuario o como root)")
+                                  "(ejecuta tenaxo fmt --write con el mismo usuario o como root)")
             view = memoryview(data)
             while view:
                 view = view[os.write(tfd, view):]
@@ -7651,7 +7651,7 @@ def atomic_write(dfd, base, data, st):
             except FileNotFoundError:
                 raise OSError("el archivo desapareció mientras se formateaba: no se escribe") from None
             if not same_file(cur, st):
-                raise OSError("el archivo cambió mientras se formateaba: no se escribe (vuelve a ejecutar kilo fmt)")
+                raise OSError("el archivo cambió mientras se formateaba: no se escribe (vuelve a ejecutar tenaxo fmt)")
             os.rename(tmp, base, src_dir_fd=dfd, dst_dir_fd=dfd)
             tmp = None
         try:        # fsync no admite un descriptor O_PATH: se abre la misma carpeta para leer (si tiene `r`)
@@ -7693,15 +7693,15 @@ def open_regular(dfd, base, nofollow):
 
 
 def run_fmt(path, flags, flag_list, allows, prog_args):
-    """kilo fmt ARCHIVO [--check] [--write]: sin opciones escribe el resultado en stdout; --check sale con 1 si el archivo cambiaría
+    """tenaxo fmt ARCHIVO [--check] [--write]: sin opciones escribe el resultado en stdout; --check sale con 1 si el archivo cambiaría
     (no escribe nada); --write lo reemplaza de forma atómica. Una entrada inválida da su error K0## y no toca nada."""
     as_json = "--json" in flags
     check, write = "--check" in flags, "--write" in flags
     if allows or prog_args is not None:
-        print("kilo: --allow y los argumentos no tienen efecto con `fmt`", file=sys.stderr)
+        print("tenaxo: --allow y los argumentos no tienen efecto con `fmt`", file=sys.stderr)
         return 2
     if check and write:
-        print("kilo: --check y --write no se combinan (--check no escribe nada)", file=sys.stderr)
+        print("tenaxo: --check y --write no se combinan (--check no escribe nada)", file=sys.stderr)
         return 2
     dfd = None      # la carpeta se abre UNA vez: con este descriptor se lee, se comprueba y se escribe (m2)
     try:
@@ -7721,7 +7721,7 @@ def _run_fmt(dfd, path, as_json, check, write):
     try:
         got = open_regular(dfd, base, nofollow=write)
         if isinstance(got, str):
-            print(f"kilo: no se puede formatear {safe_path(path)}: {got}", file=sys.stderr)
+            print(f"tenaxo: no se puede formatear {safe_path(path)}: {got}", file=sys.stderr)
             return 2
         src, st = got
         old = _limit_self()
@@ -7729,7 +7729,7 @@ def _run_fmt(dfd, path, as_json, check, write):
             text = fmt_source(src)
         finally:
             _restore_self(old)
-    except KiloError as e:
+    except TenaxoError as e:
         report(e, path, as_json)
         return 3 if e.code == "K910" else 1
     except OSError as e:
@@ -7738,7 +7738,7 @@ def _run_fmt(dfd, path, as_json, check, write):
         unreadable(path, why, as_json)
         return 1
     except (MemoryError, RecursionError):
-        report(KiloError("K025", "el programa es demasiado complejo para formatearlo dentro de los límites", 1, 1), path, as_json)
+        report(TenaxoError("K025", "el programa es demasiado complejo para formatearlo dentro de los límites", 1, 1), path, as_json)
         return 1
     except StdoutError:
         raise
@@ -7754,29 +7754,29 @@ def _run_fmt(dfd, path, as_json, check, write):
         if as_json:
             print_json({"ok": False, "file": raw_path(path), "formatted": False})
         else:
-            print(f"{safe_path(path)}: necesita formato (kilo fmt {safe_path(path)} --write)", file=sys.stderr)
+            print(f"{safe_path(path)}: necesita formato (tenaxo fmt {safe_path(path)} --write)", file=sys.stderr)
         return 1
     if write:
         if data == src:
             return 0
         if not (st.st_mode & 0o222) or not os.access(base, os.W_OK, dir_fd=dfd, effective_ids=True):
-            print(f"kilo: no se reescribe {safe_path(path)}: es de solo lectura (modo {stat.S_IMODE(st.st_mode):04o}); "
-                  "dale permiso de escritura (chmod u+w) o usa kilo fmt sin --write", file=sys.stderr)
+            print(f"tenaxo: no se reescribe {safe_path(path)}: es de solo lectura (modo {stat.S_IMODE(st.st_mode):04o}); "
+                  "dale permiso de escritura (chmod u+w) o usa tenaxo fmt sin --write", file=sys.stderr)
             return 2
         # (H8 fix2 n2) sin permiso de escritura (y paso) en la carpeta no se intenta nada: error claro, código 2, ningún temporal
         d = os.path.dirname(path) or "."
         if not os.access(".", os.W_OK | os.X_OK, dir_fd=dfd, effective_ids=True):
-            print(f"kilo: no se reescribe {safe_path(path)}: no hay permiso de escritura en la carpeta {safe_path(d)} "
-                  "(--write crea un temporal ahí y lo renombra); dale permiso de escritura (chmod u+w) o usa kilo fmt sin --write",
+            print(f"tenaxo: no se reescribe {safe_path(path)}: no hay permiso de escritura en la carpeta {safe_path(d)} "
+                  "(--write crea un temporal ahí y lo renombra); dale permiso de escritura (chmod u+w) o usa tenaxo fmt sin --write",
                   file=sys.stderr)
             return 2
         try:
             atomic_write(dfd, base, data, st)
         except PermissionError:
-            print(f"kilo: no se reescribe {safe_path(path)}: no hay permiso de escritura en la carpeta {safe_path(d)}", file=sys.stderr)
+            print(f"tenaxo: no se reescribe {safe_path(path)}: no hay permiso de escritura en la carpeta {safe_path(d)}", file=sys.stderr)
             return 2
         except OSError as e:
-            print(f"kilo: no se puede escribir {safe_path(path)}: {e.strerror or safe(str(e))}", file=sys.stderr)
+            print(f"tenaxo: no se puede escribir {safe_path(path)}: {e.strerror or safe(str(e))}", file=sys.stderr)
             return 2
         return 0
     sys.stdout.flush()
@@ -7798,7 +7798,7 @@ def run_capped(cmd, env, timeout=TEST_TIMEOUT, cap=TEST_OUT_CAP, tail=TEST_OUT_T
     """Ejecuta `cmd` leyendo stdout/stderr de forma incremental con memoria acotada (cap+tail por flujo, nunca todo lo que
     escriba el hijo). Devuelve (rc, out, err, info): rc = -999 plazo, -998 inundación; `info` = {flujo: bytes totales leídos}.
     chan=True (H8 fix2 n1): además abre una tubería de diagnóstico que el hijo hereda (descriptor >= 10, en la variable
-    KILO_TEST_CHAN); lo que llegue por ella (hasta TEST_CHAN_CAP bytes) va en info["chan"]. Solo la escribe el runtime de Kilo."""
+    TENAXO_TEST_CHAN); lo que llegue por ella (hasta TEST_CHAN_CAP bytes) va en info["chan"]. Solo la escribe el runtime de Tenaxo."""
     import selectors, time
     wfd = None
     if chan:
@@ -7809,7 +7809,7 @@ def run_capped(cmd, env, timeout=TEST_TIMEOUT, cap=TEST_OUT_CAP, tail=TEST_OUT_T
         finally:
             os.close(w0)
         env = dict(env)
-        env["KILO_TEST_CHAN"] = str(wfd)
+        env["TENAXO_TEST_CHAN"] = str(wfd)
     try:
         p = spawn(cmd, True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                   pass_fds=(wfd,) if chan else ())
@@ -7870,7 +7870,7 @@ def run_capped(cmd, env, timeout=TEST_TIMEOUT, cap=TEST_OUT_CAP, tail=TEST_OUT_T
                 rc = -999
     finally:
         p.poll()
-        kill_child(p)           # si sigue vivo (plazo, inundación, señal a Kilo): él y todo su grupo
+        kill_child(p)           # si sigue vivo (plazo, inundación, señal a Tenaxo): él y todo su grupo
         sel.close()
         p.stdout.close()
         p.stderr.close()
@@ -7913,7 +7913,7 @@ def show_line(s, width=300):
 
 
 def run_tests(binary, path, allows, filt):
-    """kilo test: ejecuta cada `test fn` en SU PROCESO (el ejecutable se arranca una vez por test con KILO_TEST_INDEX=N): un assert
+    """tenaxo test: ejecuta cada `test fn` en SU PROCESO (el ejecutable se arranca una vez por test con TENAXO_TEST_INDEX=N): un assert
     fallido (código 72), un error de ejecución (70), una señal o un test que no acaba no impiden los demás. stdin es /dev/null.
     La salida de cada test se lee con tope (`run_capped`): un test que inunda la salida falla solo ese test."""
     sel = [(i, n, ln) for i, (n, ln) in enumerate(LAST_TESTS) if not filt or filt[0] in n]
@@ -7921,11 +7921,11 @@ def run_tests(binary, path, allows, filt):
     sp = safe_path(path)
     allow_args = [x for a in allows for x in ("--allow", a)]
     if filt and not sel:        # (o3) una errata en el filtro no debe pasar por «todo bien» en silencio
-        print(f"kilo: ningún test contiene '{safe_path(filt[0])[:60]}' en su nombre (--filter): no se ejecutó ninguno", file=sys.stderr)
+        print(f"tenaxo: ningún test contiene '{safe_path(filt[0])[:60]}' en su nombre (--filter): no se ejecutó ninguno", file=sys.stderr)
     for i, name, line in sel:
         _check_signal()
         env = dict(os.environ)
-        env["KILO_TEST_INDEX"] = str(i)
+        env["TENAXO_TEST_INDEX"] = str(i)
         try:
             rc, out_b, err_b, tot = run_capped([binary] + allow_args, env, chan=True)
         except OSError as e:
@@ -7934,8 +7934,8 @@ def run_tests(binary, path, allows, filt):
         # (H8 fix2 n1) el diagnóstico de un test sale SOLO del canal del runtime (nunca de lo que el test escribió en stderr:
         # sin «última línea», sin falsificación, aunque stderr se haya truncado, cerrado o acabe sin salto de línea)
         clines = [l for l in tot["chan"].decode("utf-8", "replace").split("\n") if l.strip()]
-        rec_lines = [l for l in clines if l.startswith("\x01KILO-TEST\t")]
-        msg_lines = [l for l in clines if not l.startswith("\x01KILO-TEST\t")]
+        rec_lines = [l for l in clines if l.startswith("\x01TENAXO-TEST\t")]
+        msg_lines = [l for l in clines if not l.startswith("\x01TENAXO-TEST\t")]
         diag = msg_lines[-1].strip() if msg_lines else ""
         trunc = [(n_, tot[k]) for n_, k in (("stdout", "out"), ("stderr", "err")) if tot[k] > TEST_OUT_CAP]
         if rc == 0:
@@ -7980,19 +7980,19 @@ def main(argv):
     rest, allows, roots, i, prog_args = [], [], [], 1, None
     while i < len(argv):
         a = argv[i]
-        if a == "--":                      # lo que sigue son los argumentos del programa (H6b), no opciones de kilo
+        if a == "--":                      # lo que sigue son los argumentos del programa (H6b), no opciones de tenaxo
             prog_args = argv[i + 1:]
             break
         if a == "--allow":
             if i + 1 >= len(argv):
-                print("kilo: --allow necesita un valor: read, write, stderr, args, clock, read:DIR o write:DIR", file=sys.stderr)
+                print("tenaxo: --allow necesita un valor: read, write, stderr, args, clock, read:DIR o write:DIR", file=sys.stderr)
                 return 2
             allows.append(argv[i + 1])
             i += 2
             continue
         if a == "--root":
             if i + 1 >= len(argv):
-                print("kilo: --root necesita la carpeta raíz del proyecto", file=sys.stderr)
+                print("tenaxo: --root necesita la carpeta raíz del proyecto", file=sys.stderr)
                 return 2
             roots.append(argv[i + 1])
             i += 2
@@ -8011,23 +8011,23 @@ def main(argv):
         print(__doc__)
         return 2
     if any("\0" in a for a in argv):        # (imposible desde un shell; sí desde quien llame a main() como biblioteca)
-        print("kilo: un argumento contiene un byte nulo", file=sys.stderr)
+        print("tenaxo: un argumento contiene un byte nulo", file=sys.stderr)
         return 2
     cmd, path = args[0], args[1]
     root = key = None
     if roots:
         if cmd not in ("check", "test") or len(roots) > 1:
-            print("kilo: opción repetida '--root'" if len(roots) > 1 else "kilo: --root solo se usa con `check` y `test`", file=sys.stderr)
+            print("tenaxo: opción repetida '--root'" if len(roots) > 1 else "tenaxo: --root solo se usa con `check` y `test`", file=sys.stderr)
             return 2
         root, key, bad = project_root(roots[0], path)
         if bad:
-            print(f"kilo: --root {safe_path(roots[0])[:200]}: {bad}", file=sys.stderr)
+            print(f"tenaxo: --root {safe_path(roots[0])[:200]}: {bad}", file=sys.stderr)
             return 2
     # (m5) nada desconocido se ignora: una errata como --alow=write no puede dar un programa «sin permisos» en silencio
     for f in flag_list:
         if not (f in ("--json", "--sanitize", "--debug") or f.startswith("--mem-limit=")
                 or (cmd == "fmt" and f in ("--check", "--write")) or (cmd == "test" and f.startswith("--filter="))):
-            print(f"kilo: opción desconocida '{safe_path(f[:60])}'", file=sys.stderr)
+            print(f"tenaxo: opción desconocida '{safe_path(f[:60])}'", file=sys.stderr)
             return 2
     # (r2) una opción repetida no se acepta en silencio (--sanitize --sanitize, --mem-limit=16 --mem-limit=32) ni una opción
     # sin efecto en ese subcomando: solo run y build compilan el binario (--sanitize, --debug, --mem-limit); --json
@@ -8036,48 +8036,48 @@ def main(argv):
     for f in flag_list:
         opt = f.split("=", 1)[0]
         if opt in seen:
-            print(f"kilo: opción repetida '{safe_path(opt)}'", file=sys.stderr)
+            print(f"tenaxo: opción repetida '{safe_path(opt)}'", file=sys.stderr)
             return 2
         seen.add(opt)
         if opt in ("--check", "--write", "--filter"):
             continue
         if opt != "--json" and args[0] not in ("run", "build", "test"):
-            print(f"kilo: la opción '{opt}' no tiene efecto con `{args[0]}` (solo `run`, `build` y `test` compilan el binario)", file=sys.stderr)
+            print(f"tenaxo: la opción '{opt}' no tiene efecto con `{args[0]}` (solo `run`, `build` y `test` compilan el binario)", file=sys.stderr)
             return 2
     extra = args[2:]
     if cmd == "build":
         if extra and not (extra[0] == "-o" and len(extra) <= 2):
-            print(f"kilo: argumento no reconocido '{safe_path((extra[2] if extra[0] == '-o' else extra[0])[:60])}' (build admite solo -o RUTA)", file=sys.stderr)
+            print(f"tenaxo: argumento no reconocido '{safe_path((extra[2] if extra[0] == '-o' else extra[0])[:60])}' (build admite solo -o RUTA)", file=sys.stderr)
             return 2
     elif extra:
-        print(f"kilo: argumento no reconocido '{safe_path(extra[0][:60])}' ({cmd} admite un solo archivo; las capacidades van con --allow)", file=sys.stderr)
+        print(f"tenaxo: argumento no reconocido '{safe_path(extra[0][:60])}' ({cmd} admite un solo archivo; las capacidades van con --allow)", file=sys.stderr)
         return 2
     if cmd == "fmt":
         return run_fmt(path, flags, flag_list, allows, prog_args)
     if len(set(allows)) != len(allows):
-        print("kilo: capacidad repetida en --allow", file=sys.stderr)
+        print("tenaxo: capacidad repetida en --allow", file=sys.stderr)
         return 2
     for a in allows:
         if not (a in ("read", "write", "stderr", "args", "clock") or re.fullmatch(r"(read|write):[^\0]+", a)):
-            print(f"kilo: capacidad no válida '{safe_path(a)[:200]}' (use: read, write, stderr, args, clock, read:DIR, write:DIR)", file=sys.stderr)
+            print(f"tenaxo: capacidad no válida '{safe_path(a)[:200]}' (use: read, write, stderr, args, clock, read:DIR, write:DIR)", file=sys.stderr)
             return 2
     for d in ("read:", "write:"):
         if sum(a.startswith(d) for a in allows) > 1:
-            print(f"kilo: solo se admite un directorio capa {d}DIR por ejecución", file=sys.stderr)
+            print(f"tenaxo: solo se admite un directorio capa {d}DIR por ejecución", file=sys.stderr)
             return 2
     if prog_args is not None and cmd not in ("run",):
-        print("kilo: los argumentos del programa (después de `--`) solo se usan con `run` (un binario construido los recibe "
+        print("tenaxo: los argumentos del programa (después de `--`) solo se usan con `run` (un binario construido los recibe "
               "al arrancar: ./programa --allow args -- ARG...)", file=sys.stderr)
         return 2
     if allows and cmd not in ("run", "test"):
-        print("kilo: --allow solo se usa con `run` y `test` (un binario construido recibe las capacidades al arrancar: "
+        print("tenaxo: --allow solo se usa con `run` y `test` (un binario construido recibe las capacidades al arrancar: "
               "./programa --allow ...)", file=sys.stderr)
         return 2
     as_json = "--json" in flags
     mem = [f.split("=", 1)[1] for f in flags if f.startswith("--mem-limit=")]
     # (m7) la forma se mira antes que el valor: int() de miles de cifras es un error de Python
     if mem and not (re.fullmatch(r"0*[0-9]{1,4}", mem[0], re.A) and 16 <= int(mem[0][-4:]) <= 1024):
-        print("kilo: --mem-limit=MB debe estar entre 16 y 1024", file=sys.stderr)
+        print("tenaxo: --mem-limit=MB debe estar entre 16 y 1024", file=sys.stderr)
         return 2
     out = None
     if cmd == "build":
@@ -8085,14 +8085,14 @@ def main(argv):
         if given:
             i = args.index("-o", 2)
             if i + 1 >= len(args):
-                print("kilo: falta la ruta del binario después de -o", file=sys.stderr)
+                print("tenaxo: falta la ruta del binario después de -o", file=sys.stderr)
                 return 2
             out = args[i + 1]
         else:
             out = os.path.splitext(path)[0]
         bad = out_path_problem(out, path, default=not given)
         if bad:
-            print(f"kilo: no se puede escribir el binario en {safe_path(out)}: {bad}", file=sys.stderr)
+            print(f"tenaxo: no se puede escribir el binario en {safe_path(out)}: {bad}", file=sys.stderr)
             return 2
     try:
         with open(path, "rb") as fh:
@@ -8102,14 +8102,14 @@ def main(argv):
             csrc = compile_src(src, path, tests={"test": "run", "check": "check"}.get(cmd, "ignore"), root=root, key=key)
         finally:
             _restore_self(old)
-    except KiloError as e:
+    except TenaxoError as e:
         report(e, path, as_json)
         return 1
     except OSError as e:
         unreadable(path, e.strerror, as_json)
         return 1
     except (MemoryError, RecursionError):
-        report(KiloError("K025", "el programa es demasiado complejo para compilarlo dentro de los límites "
+        report(TenaxoError("K025", "el programa es demasiado complejo para compilarlo dentro de los límites "
                          f"({COMPILER_MEM >> 30} GiB)", 1, 1, "divide el programa en funciones más pequeñas"), path, as_json)
         return 1
     except Exception as e:  # nunca mostrar trazas internas
@@ -8119,7 +8119,7 @@ def main(argv):
         for mp in LAST_MODULES:      # H7: el binario tampoco puede pisar el fuente de un módulo
             try:
                 if os.path.exists(out) and os.path.samefile(mp, out):
-                    print(f"kilo: no se puede escribir el binario en {safe_path(out)}: es el fuente de un módulo", file=sys.stderr)
+                    print(f"tenaxo: no se puede escribir el binario en {safe_path(out)}: es el fuente de un módulo", file=sys.stderr)
                     return 2
             except OSError:
                 pass
@@ -8133,10 +8133,10 @@ def main(argv):
         print(csrc)
         return 0
     if cmd == "test" and allows and not LAST_IO:
-        print("kilo: el programa no declara `use io`: --allow no tiene efecto en sus tests", file=sys.stderr)
+        print("tenaxo: el programa no declara `use io`: --allow no tiene efecto en sus tests", file=sys.stderr)
         return 2
     if cmd == "run" and (allows or prog_args) and not LAST_IO:
-        print("kilo: el programa no declara `use io`: --allow y los argumentos no tienen efecto (los programas sin "
+        print("tenaxo: el programa no declara `use io`: --allow y los argumentos no tienen efecto (los programas sin "
               "`use io` no reciben capacidades ni argumentos)", file=sys.stderr)
         return 2
     try:
@@ -8161,20 +8161,20 @@ def project_root(root, path):
 
 
 def report_k900(e, path, as_json):
-    """Fallo interno: tipo de excepción y línea de kilo.py (para el informe de error), nunca una traza."""
+    """Fallo interno: tipo de excepción y línea de tenaxo.py (para el informe de error), nunca una traza."""
     tb, where = e.__traceback__, "?"
     while tb is not None:
         if tb.tb_frame.f_code.co_filename == __file__:
             where = tb.tb_lineno
         tb = tb.tb_next
-    report_fault("K900", f"error interno K900 ({type(e).__name__}, línea {where} de kilo.py); por favor, repórtalo", path, as_json,
+    report_fault("K900", f"error interno K900 ({type(e).__name__}, línea {where} de tenaxo.py); por favor, repórtalo", path, as_json,
                  internal=type(e).__name__)
 
 
 def build_and_go(cmd, path, csrc, out, flags, allows, prog_args, mem_mb, as_json):
     """run, build y test: compila el C en una carpeta temporal privada y ejecuta el programa o lo coloca en `out`."""
     sanitize = "--sanitize" in flags
-    d = make_temp("kilo-")
+    d = make_temp("tenaxo-")
     binary = os.path.join(d, "prog")
     try:
         if cmd != "build" and os.statvfs(d).f_flag & getattr(os, "ST_NOEXEC", 0):
@@ -8185,7 +8185,7 @@ def build_and_go(cmd, path, csrc, out, flags, allows, prog_args, mem_mb, as_json
                          "cannot allocate memory", "Cannot allocate memory", "memory exhausted")
             if r.returncode == 124 or r.returncode < 0 or any(m in r.stderr for m in limit_hit):
                 gm, gc, gw = gcc_limits(sanitize)
-                report(KiloError("K902", "programa demasiado grande para compilar dentro de los límites de gcc "
+                report(TenaxoError("K902", "programa demasiado grande para compilar dentro de los límites de gcc "
                                  f"({gm >> 30} GiB, {gc} s de CPU, {gw} s en total)", 1, 1, "divide el programa en funciones más pequeñas"),
                        path, as_json)
                 return 1
@@ -8199,7 +8199,7 @@ def build_and_go(cmd, path, csrc, out, flags, allows, prog_args, mem_mb, as_json
             try:
                 install_binary(binary, out)
             except OSError as e:
-                print(f"kilo: no se puede escribir el binario en {safe_path(out)}: {e.strerror or e}", file=sys.stderr)
+                print(f"tenaxo: no se puede escribir el binario en {safe_path(out)}: {e.strerror or e}", file=sys.stderr)
                 return 2
             print(f"binario: {safe_path(out)}")
             return 0
@@ -8215,7 +8215,7 @@ def build_and_go(cmd, path, csrc, out, flags, allows, prog_args, mem_mb, as_json
         finally:
             kill_child(p)
         if rc < 0:
-            print(f"kilo: el programa terminó por la señal {-rc}", file=sys.stderr)
+            print(f"tenaxo: el programa terminó por la señal {-rc}", file=sys.stderr)
             return 75
         return rc
     finally:
@@ -8239,7 +8239,7 @@ class _RawOut:
 
 
 class Out:
-    """stdout de Kilo: siempre UTF-8 (sea cual sea el locale), con búfer; `buffer.write` admite bytes, como el de Python."""
+    """stdout de Tenaxo: siempre UTF-8 (sea cual sea el locale), con búfer; `buffer.write` admite bytes, como el de Python."""
     encoding, errors = "utf-8", "backslashreplace"
 
     def __init__(self):
@@ -8264,7 +8264,7 @@ class Out:
 
 
 class Err(Out):
-    """stderr de Kilo: UTF-8, línea a línea; si no se puede escribir (cerrado, lleno) se pierde el mensaje, no el código de salida."""
+    """stderr de Tenaxo: UTF-8, línea a línea; si no se puede escribir (cerrado, lleno) se pierde el mensaje, no el código de salida."""
 
     def __init__(self):
         super().__init__()
@@ -8283,7 +8283,7 @@ class Err(Out):
 
 
 def _std_streams():
-    """Los descriptores 0-2 que el invocador cerró se ocupan con /dev/null abierto SOLO PARA LEER y no heredable: ningún archivo de Kilo
+    """Los descriptores 0-2 que el invocador cerró se ocupan con /dev/null abierto SOLO PARA LEER y no heredable: ningún archivo de Tenaxo
     puede caer en ese número, escribir en él sigue siendo un error (74) y el programa lanzado los sigue viendo cerrados."""
     for fd in (0, 1, 2):
         try:
@@ -8315,8 +8315,8 @@ def entry(argv):
             _check_signal()
         except StdoutError as e:
             import errno
-            if e.errno != errno.EPIPE:      # (H8) `kilo fmt f | head`: la tubería se cerró; en silencio
-                print("kilo: error al escribir la salida", file=sys.stderr)
+            if e.errno != errno.EPIPE:      # (H8) `tenaxo fmt f | head`: la tubería se cerró; en silencio
+                print("tenaxo: error al escribir la salida", file=sys.stderr)
             rc = 74
         except Exception as e:
             rc = 3
@@ -8324,7 +8324,7 @@ def entry(argv):
             report_k900(e, argv[2] if len(argv) > 2 else "", False)
     except Interrupted as e:
         _flush_quiet()              # lo ya escrito (los tests que terminaron) sale antes del aviso
-        print(f"kilo: interrumpido por la señal {e.sig}", file=sys.stderr)
+        print(f"tenaxo: interrumpido por la señal {e.sig}", file=sys.stderr)
         rc = 128 + e.sig
     finally:
         _SIGST["hold"] += 1         # la limpieza no se interrumpe
@@ -8334,7 +8334,7 @@ def entry(argv):
 
 if __name__ == "__main__":
     sys.setrecursionlimit(20000)
-    if re.fullmatch(r"[0-9]{1,6}", os.environ.get("KILO_TEST_GCC_CPU", ""), re.A):   # solo para la batería de pruebas
-        GCC_CPU = int(os.environ["KILO_TEST_GCC_CPU"])
-    STRICT_C = os.environ.get("KILO_TEST_STRICT_C") == "1"   # solo para la batería de pruebas (SPEC §5.6)
+    if re.fullmatch(r"[0-9]{1,6}", os.environ.get("TENAXO_TEST_GCC_CPU", ""), re.A):   # solo para la batería de pruebas
+        GCC_CPU = int(os.environ["TENAXO_TEST_GCC_CPU"])
+    STRICT_C = os.environ.get("TENAXO_TEST_STRICT_C") == "1"   # solo para la batería de pruebas (SPEC §5.6)
     sys.exit(entry(sys.argv))

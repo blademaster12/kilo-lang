@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Rejilla de deducción de tipos dentro y fuera de una genérica (M1 y m3 de la auditoría r5), con un oráculo independiente del compilador.
 
-Uso: generic_grid.py [--kilo RUTA] [--n LLAMADAS] [--semilla S] [--sin-gcc]
+Uso: generic_grid.py [--tenaxo RUTA] [--n LLAMADAS] [--semilla S] [--sin-gcc]
 Cada caso es un cuerpo escrito dos veces: con un tipo concreto (`struct A`) y dentro de una genérica (`fn g[T]`), sin llamarla. Los
 parámetros de tipo de las funciones llamadas se llaman igual que los del llamante (T, U). Se exige:
   1. la genérica se acepta o se rechaza igual que la concreta;
   2. lo que no tiene solución por unificación, o deja un tipo sin decidir, se rechaza;
   3. lo que la tiene se acepta, salvo si depende de una función genérica por su nombre cuyos PARÁMETROS nada decide (lo único que
-     Kilo no deduce: no va del resultado a los parámetros), que tiene que ser un K071;
+     Tenaxo no deduce: no va del resultado a los parámetros), que tiene que ser un K071;
   4. los aceptados compilan con gcc y se ejecutan.
 Última línea: «genéricas: N casos (A aceptados, R sin deducir), F fallos»."""
 import importlib.util, itertools, os, random, re, subprocess, sys, tempfile
@@ -111,18 +111,18 @@ def program(decls, body, w, gen):
 
 def main():
     av = sys.argv
-    path = av[av.index("--kilo") + 1] if "--kilo" in av else os.path.join(ROOT, "kilo.py")
+    path = av[av.index("--tenaxo") + 1] if "--tenaxo" in av else os.path.join(ROOT, "tenaxo.py")
     n = int(av[av.index("--n") + 1]) if "--n" in av else 3000
     rnd = random.Random(int(av[av.index("--semilla") + 1]) if "--semilla" in av else 1)
-    spec = importlib.util.spec_from_file_location("kilo_mod", path)
-    kilo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(kilo)
+    spec = importlib.util.spec_from_file_location("tenaxo_mod", path)
+    tenaxo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tenaxo)
     sys.setrecursionlimit(20000)
 
     def verdict(src):
         try:
-            kilo.compile_src((HEAD + src.replace("@", "") + "fn main() { }\n").encode())
-        except kilo.KiloError as e:
+            tenaxo.compile_src((HEAD + src.replace("@", "") + "fn main() { }\n").encode())
+        except tenaxo.TenaxoError as e:
             return e.code
         return "OK"
     cases = []          # (nombre, declaraciones, cuerpo, (tipo esperado, expresión) | None, ¿solución?, ¿lleva genérica por su nombre?)
@@ -187,7 +187,7 @@ def main():
                 calls += f"    {nm}_use()\n"
                 uses += f"fn {nm}_use() {{\n    " + (f"let ws: List[{wt}] = []\n    for w in ws {{ {call}, w)) }}" if wt else call + "))") + "\n}\n"
             with tempfile.TemporaryDirectory() as d:
-                f = os.path.join(d, "a.kilo")
+                f = os.path.join(d, "a.tnax")
                 with open(f, "w") as fh:
                     fh.write(HEAD + "".join(x for x, _, _ in part) + uses + "fn main() {\n" + calls + "}\n")
                 r = subprocess.run([sys.executable, path, "run", f], capture_output=True, text=True)

@@ -1,5 +1,5 @@
 // Módulo csv: lee líneas "símbolo,tasa por 8 h". Usa el módulo apr (que también importa main: se compila una sola vez).
-import "apr.kilo"
+import "apr.tnax"
 
 pub struct Fila {
     simbolo: Text

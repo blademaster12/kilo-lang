@@ -1,16 +1,18 @@
-# Kilo
+# Tenaxo
+
+*From Latin **tenax**: holding fast.*
 
 **A small, statically typed language that compiles to native binaries through C, with exact decimals, explicit errors and no ambient authority.**
 
-[![CI](https://github.com/blademaster12/kilo-lang/actions/workflows/ci.yml/badge.svg)](https://github.com/blademaster12/kilo-lang/actions/workflows/ci.yml)
+[![CI](https://github.com/blademaster12/tenaxo/actions/workflows/ci.yml/badge.svg)](https://github.com/blademaster12/tenaxo/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **English** · [Español](README.es.md)
 
 > [!WARNING]
-> **Experimental (v0.3).** Linux only. Kilo was built with AI agents and tested adversarially by other AI agents. **No human security expert has audited it.** Don't use it yet for money, for production, or to compile code from people you don't trust.
+> **Experimental (v0.3.1).** Linux only. Tenaxo was built with AI agents and tested adversarially by other AI agents. **No human security expert has audited it.** Don't use it yet for money, for production, or to compile code from people you don't trust.
 
-```kilo
+```tenaxo
 pure fn apr(rate8h: Dec) -> Dec {
     return rate8h * 3.0 * 365.0
 }
@@ -39,7 +41,7 @@ bad line: oops
 true
 ```
 
-## Why Kilo
+## Why Tenaxo
 
 - **Honest numbers.** `Int` is 64-bit and overflow stops the program instead of wrapping. `Dec` is an exact decimal with 12 fractional digits, so `0.1 + 0.2` is `0.3`. The two never mix implicitly.
 - **No null, no exceptions.** A missing value is `Maybe[T]`, a failure is `Result[T]`, `?` propagates both, and `match` must cover every case.
@@ -47,33 +49,33 @@ true
 - **Capabilities, not ambient authority.** A program that declares `use io` can't touch files, arguments, stderr or the clock until you grant it with `--allow`. There is no networking, no process spawning and no access to environment variables.
 - **Memory is managed for you.** Reference counting without a garbage collector. Updates happen in place when nobody else holds the value.
 - **Errors for people and tools.** Every error has a stable code, a position and a hint. `--json` gives the same thing to editors and agents.
-- **One file.** The compiler is `kilo.py`: Python standard library and `gcc`, nothing else.
+- **One file.** The compiler is `tenaxo.py`: Python standard library and `gcc`, nothing else.
 
 ## Quick start
 
 You need Linux, Python 3 and `gcc`.
 
 ```sh
-git clone https://github.com/blademaster12/kilo-lang.git
-cd kilo-lang
-./kilo.py run ejemplos/hola.kilo        # compile and run
-./kilo.py build ejemplos/funding.kilo   # native binary: ejemplos/funding
-./kilo.py check ejemplos/funding.kilo   # type-check only (add --json for tools)
-./kilo.py test ejemplos/pruebas.kilo    # run its `test fn`
-./kilo.py fmt ejemplos/pruebas.kilo     # canonical formatting
+git clone https://github.com/blademaster12/tenaxo.git
+cd tenaxo
+./tenaxo.py run ejemplos/hola.tnax        # compile and run
+./tenaxo.py build ejemplos/funding.tnax   # native binary: ejemplos/funding
+./tenaxo.py check ejemplos/funding.tnax   # type-check only (add --json for tools)
+./tenaxo.py test ejemplos/pruebas.tnax    # run its `test fn`
+./tenaxo.py fmt ejemplos/pruebas.tnax     # canonical formatting
 ```
 
 Granting capabilities:
 
 ```sh
-./kilo.py run ejemplos/cli_args.kilo --allow args --allow write --allow stderr --allow read:ejemplos/datos -- funding.csv
+./tenaxo.py run ejemplos/cli_args.tnax --allow args --allow write --allow stderr --allow read:ejemplos/datos -- funding.csv
 ```
 
-Run `./kilo.py` directly when you can: it starts Python in isolated mode, which `python3 kilo.py` does not.
+Run `./tenaxo.py` directly when you can: it starts Python in isolated mode, which `python3 tenaxo.py` does not.
 
 ## A quick tour
 
-```kilo
+```tenaxo
 enum Shape {
     Circle(Dec)
     Rect(Dec, Dec)
@@ -105,14 +107,14 @@ fn main() {
 }
 ```
 
-There are also structs, `Map[K, V]`, lambdas, modules (`import "util.kilo" as u`, with `pub` exports) and a text library. The [Spanish guide](README.es.md) is a longer tutorial, and [`SPEC.md`](SPEC.md) is the full reference. Every program in [`ejemplos/`](ejemplos) runs.
+There are also structs, `Map[K, V]`, lambdas, modules (`import "util.tnax" as u`, with `pub` exports) and a text library. The [Spanish guide](README.es.md) is a longer tutorial, and [`SPEC.md`](SPEC.md) is the full reference. Every program in [`ejemplos/`](ejemplos) runs.
 
 ## Good to know
 
 - **The compiler speaks Spanish.** Error messages, the specification and the code comments are in Spanish. Error codes are stable. Translating the messages is one of the most useful things you could contribute.
 - **Tested on Linux with glibc**: x86-64 with gcc 11, 12, 13, 14 and 16, and ARM64 with gcc 13. The full test battery has only run on x86-64 with gcc 16. musl, macOS and Windows are untested.
 - **Known limits** are listed in `SPEC.md`, section 5 («Límites»), including three kinds of valid generic programs that the compiler still rejects.
-- **Not related to [Kilo Code](https://github.com/Kilo-Org/kilocode)**, the AI coding agent, or to antirez's `kilo` editor. This project doesn't install a `kilo` command.
+- **Tenaxo was called Kilo** for its first hours in public. The language is the same; only the name, the file extension (`.tnax`) and the command changed.
 
 ## Tests
 

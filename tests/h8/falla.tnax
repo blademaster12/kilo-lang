@@ -1,4 +1,4 @@
-// `kilo test`: un test que pasa, uno que falla un assert_eq y uno que entra en pánico (70): cada uno en su proceso.
+// `tenaxo test`: un test que pasa, uno que falla un assert_eq y uno que entra en pánico (70): cada uno en su proceso.
 test fn pasa() {
     assert_eq(1 + 1, 2)
 }

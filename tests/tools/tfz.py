@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fuzz diferencial de la biblioteca de texto H5b contra Python. COPIA del árbitro r-v03k (my/tfz.py), con dos cambios: la ruta
-de kilo.py (KILO o la del repositorio) y la carpeta de salida (TFZ_OUT o un directorio temporal). El generador de llamadas
+de tenaxo.py (TENAXO o la del repositorio) y la carpeta de salida (TFZ_OUT o un directorio temporal). El generador de llamadas
 (gen_call) lo reutiliza tests/tools/fuzz_lit.py.
 Modos: lit (argumentos literales: gcc ve constantes) y stdin (valores opacos leídos con read_line).
 uso: tfz.py MODE SEED0 NPROG CALLS [--sanitize]
@@ -8,7 +8,7 @@ uso: tfz.py MODE SEED0 NPROG CALLS [--sanitize]
 import random, subprocess, sys, os, tempfile, re
 from decimal import Decimal, ROUND_HALF_EVEN, getcontext
 getcontext().prec = 200
-K = os.environ.get('KILO', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'kilo.py'))
+K = os.environ.get('TENAXO', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tenaxo.py'))
 WS = [0x9, 0xa, 0xb, 0xc, 0xd, 0x20, 0x85, 0xa0, 0x1680] + list(range(0x2000, 0x200b)) + [0x2028, 0x2029, 0x202f, 0x205f, 0x3000]
 assert len(WS) == 25
 NEAR = [0x200b, 0x180e, 0xfeff, 0x1c, 0x1d, 0x1e, 0x1f, 0x200c, 0x200d, 0x2060, 0x7f, 0x0, 0x1, 0x8, 0xe, 0x1fff, 0x2030, 0x3001, 0x84, 0x86, 0x9f]
@@ -147,7 +147,7 @@ def T1(x):
 
 
 def gen_call(R, V, nonl):
-    """devuelve (expr_kilo, salida_esperada_bytes). V(tipo,val)->expr"""
+    """devuelve (expr_tenaxo, salida_esperada_bytes). V(tipo,val)->expr"""
     f = R.randrange(17)
     s = rtext(R, nonl)
     if f == 0:
@@ -267,7 +267,7 @@ def main():
     for seed in range(s0, s0 + n):
         R = random.Random(seed * 7 + (1 if mode == 'stdin' else 0))
         src, exp, inp = build(R, mode, nc)
-        f = os.path.join(d, 'p%d.kilo' % seed)
+        f = os.path.join(d, 'p%d.tnax' % seed)
         open(f, 'w').write(src)
         r = subprocess.run(['python3', K, 'run', *extra, f], input=inp, capture_output=True, timeout=600)
         tot += nc

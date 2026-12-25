@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fuzz «una llamada con literales» sobre TODA la biblioteca de Kilo (M1 de la ronda r6, SPEC §5.6).
+"""Fuzz «una llamada con literales» sobre TODA la biblioteca de Tenaxo (M1 de la ronda r6, SPEC §5.6).
 
 Con argumentos constantes gcc integra el helper del preludio en main, propaga el literal y avisa de accesos que el programa nunca
 ejecuta (-Warray-bounds, -Wstringop-*, -Walloc-size-larger-than…): con -Werror era un K901 en un programa válido (kt_cmp,
@@ -11,7 +11,7 @@ List (push/set/get/xs[i]/sort/map/filter/fold/sort_by) y Map (put/get/remove/has
 Comprueba: nunca K9xx (fallo interno), código de salida 0 o 70 (el que prevé el modelo), salida idéntica a Python.
 
 uso: fuzz_lit.py SEED0 N OUTDIR [--sanitize] [--strict] [--calls K]
-imprime «programas N fallos F k901 K»; sale con 1 si hay fallos. --strict: KILO_TEST_STRICT_C=1 (los avisos de flujo de gcc
+imprime «programas N fallos F k901 K»; sale con 1 si hay fallos. --strict: TENAXO_TEST_STRICT_C=1 (los avisos de flujo de gcc
 son errores: cuenta cuántos programas habría rechazado el compilador sin FLOW_WARNINGS).
 """
 import os, random, subprocess, sys
@@ -22,7 +22,7 @@ sys.path.insert(0, HERE)
 import tfz  # noqa: E402
 
 getcontext().prec = 200
-K = os.environ.get('KILO', os.path.join(HERE, '..', '..', 'kilo.py'))
+K = os.environ.get('TENAXO', os.path.join(HERE, '..', '..', 'tenaxo.py'))
 DMAX = tfz.DMAX
 IMIN, IMAX = -(2 ** 63), 2 ** 63 - 1
 Q12 = Decimal(1).scaleb(-12)
@@ -394,20 +394,20 @@ def main():
     nc = int(sys.argv[sys.argv.index('--calls') + 1]) if '--calls' in sys.argv else None
     os.makedirs(outdir, exist_ok=True)
     env = dict(os.environ)
-    if strict: env['KILO_TEST_STRICT_C'] = '1'
+    if strict: env['TENAXO_TEST_STRICT_C'] = '1'
     bad = k901 = 0
     kinds = {'ok': 0, 'abort': 0, 'cerr': 0}
     for seed in range(s0, s0 + n):
         src, exp, kind = build(seed, nc)
         kinds[kind] += 1
-        f = os.path.join(outdir, 'l%d.kilo' % seed)
+        f = os.path.join(outdir, 'l%d.tnax' % seed)
         open(f, 'w').write(src)
         r = subprocess.run([sys.executable, K, 'run'] + (['--sanitize'] if san else []) + [f], capture_output=True, timeout=600, env=env)
         err = r.stderr
         if b'error interno' in err or r.returncode == 3 or b'K901' in err or b'K900' in err:
             k901 += 1; bad += 1
             print('K901 seed', seed, f, err[:200]); continue
-        good = (r.returncode == 70 and r.stdout == b'' and b'kilo: error' in err) if kind == 'abort' else \
+        good = (r.returncode == 70 and r.stdout == b'' and b'tenaxo: error' in err) if kind == 'abort' else \
             (r.returncode == 1 and b'K08' in err) if kind == 'cerr' else (r.returncode == 0 and r.stdout == exp)
         if not good:
             bad += 1

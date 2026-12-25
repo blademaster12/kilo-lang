@@ -1,5 +1,5 @@
 // E/S con capacidades: copia la entrada estándar a la salida numerando las líneas.
-//   kilo.py run ejemplos/io_eco.kilo --allow read --allow write
+//   tenaxo.py run ejemplos/io_eco.tnax --allow read --allow write
 // Sin --allow, el programa no lee ni escribe nada y termina sin error.
 // Una línea que no sea UTF-8 válido (o de más de 16 MiB) llega como Err, no aborta: aquí se informa y se sigue.
 use io

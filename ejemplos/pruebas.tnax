@@ -1,4 +1,4 @@
-// Pruebas con `kilo test`:  ./kilo.py test ejemplos/pruebas.kilo
+// Pruebas con `tenaxo test`:  ./tenaxo.py test ejemplos/pruebas.tnax
 // Cada `test fn` se ejecuta en su propio proceso; `run` y `build` los ignoran.
 pure fn limita(x: Int, lo: Int, hi: Int) -> Int {
     if x < lo {

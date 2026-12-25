@@ -8,7 +8,7 @@ uso: fuzz_lam.py SEMILLA_INICIAL N [--build K]   (--build K: compila a binario y
 import json, os, random, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-KILO = os.path.join(ROOT, "kilo.py")
+TENAXO = os.path.join(ROOT, "tenaxo.py")
 
 HEAD = '''use io
 fn ok(r: Result[Int]) -> Bool {
@@ -162,7 +162,7 @@ class G:
 
 
 def check(path):
-    p = subprocess.run([sys.executable, KILO, "check", path, "--json"], capture_output=True, text=True, timeout=120)
+    p = subprocess.run([sys.executable, TENAXO, "check", path, "--json"], capture_output=True, text=True, timeout=120)
     try:
         j = json.loads(p.stdout)
     except Exception:
@@ -182,7 +182,7 @@ def main():
         mutant = seed % 3 == 0
         g = G(seed, mutant)
         src = g.program()
-        path = os.path.join(tmp, f"p{seed}.kilo")
+        path = os.path.join(tmp, f"p{seed}.tnax")
         open(path, "w").write(src)
         got, raw, rc = check(path)
         want = "K055" if (mutant and g.w_done) else "OK"
@@ -196,12 +196,12 @@ def main():
         stats[(want, got, verdict)] = stats.get((want, got, verdict), 0) + 1
         if verdict != "ok":
             bad.append((seed, want, got, verdict, raw[:300]))
-            keep = os.path.join(tmp, f"BAD{seed}.kilo")
+            keep = os.path.join(tmp, f"BAD{seed}.tnax")
             os.replace(path, keep)
         elif want == "OK" and built < nb:
             built += 1
             exe = os.path.join(tmp, f"b{seed}")
-            p = subprocess.run([sys.executable, KILO, "build", path, "-o", exe], capture_output=True, text=True, timeout=300)
+            p = subprocess.run([sys.executable, TENAXO, "build", path, "-o", exe], capture_output=True, text=True, timeout=300)
             if p.returncode != 0 or "K90" in p.stdout + p.stderr:
                 bad.append((seed, "build", p.returncode, "BUILD", (p.stdout + p.stderr)[:300]))
             else:

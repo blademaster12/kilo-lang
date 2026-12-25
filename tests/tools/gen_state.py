@@ -2,7 +2,7 @@
 """Estado «en curso» del generador (clase Gen) y del formateador (Formatter): comprueba que ninguna expresión, lambda ni función deja
 cambiado un campo que pertenece a lo que la rodea (B1 de la auditoría global r3: `self.upd` borrado desde dentro de una lambda).
 
-  gen_state.py [--kilo RUTA] [ARCHIVO.kilo ...] [--semillas N]
+  gen_state.py [--tenaxo RUTA] [ARCHIVO.tnax ...] [--semillas N]
 
 Se envuelven Gen._ex, Gen.lambda_ y Gen.gen_fn: se anotan TODOS los campos del objeto antes y después. Un campo que cambia y no está en la
 lista de acumuladores de abajo es un fallo; así, un campo nuevo obliga a decidir a qué grupo pertenece. Además, al empezar el cuerpo de una
@@ -22,7 +22,7 @@ BUZON = {"borrow"}
 
 
 def load(path):
-    spec = importlib.util.spec_from_file_location("kilo_state", path)
+    spec = importlib.util.spec_from_file_location("tenaxo_state", path)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
@@ -130,15 +130,15 @@ def install(m, fails, seen):
 
 def main(a):
     opt = lambda n, v: a[a.index(n) + 1] if n in a else v
-    m = load(opt("--kilo", os.path.join(HERE, "..", "..", "kilo.py")))
+    m = load(opt("--tenaxo", os.path.join(HERE, "..", "..", "tenaxo.py")))
     fails, seen = [], {}
     install(m, fails, seen)
-    files = [x for i, x in enumerate(a) if x.endswith(".kilo") and a[i - 1] != "--kilo"]
+    files = [x for i, x in enumerate(a) if x.endswith(".tnax") and a[i - 1] != "--tenaxo"]
     if not files:
         for d, _, fs in os.walk(os.path.join(HERE, "..")):
-            files += [os.path.join(d, f) for f in fs if f.endswith(".kilo")]
+            files += [os.path.join(d, f) for f in fs if f.endswith(".tnax")]
         for d, _, fs in os.walk(os.path.join(HERE, "..", "..", "ejemplos")):
-            files += [os.path.join(d, f) for f in fs if f.endswith(".kilo")]
+            files += [os.path.join(d, f) for f in fs if f.endswith(".tnax")]
     n = bad = 0
 
     def one(name, src, path):
@@ -147,7 +147,7 @@ def main(a):
             fails.clear()
             try:
                 m.fmt_source(src) if what == "fmt" else m.compile_src(src, path, tests=what)
-            except m.KiloError:
+            except m.TenaxoError:
                 continue        # (tras un error no se sigue: el estado ya no importa)
             n += 1
             if fails:
@@ -162,7 +162,7 @@ def main(a):
             fs, _ = gen_prop.program(s)
             for f, x in fs.items():
                 open(os.path.join(d, f), "w", encoding="utf-8").write(x)
-            one(f"gen_prop {s}", fs["main.kilo"].encode(), os.path.join(d, "main.kilo"))
+            one(f"gen_prop {s}", fs["main.tnax"].encode(), os.path.join(d, "main.tnax"))
     print(f"estado: {n} programas, {bad} con fallos;", seen)
     return 1 if bad else 0
 

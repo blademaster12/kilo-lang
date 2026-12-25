@@ -7,7 +7,7 @@ de Python. Uso: fuzz7.py N SEMILLA0 DIR [--san-all]. Un tercio de los programas 
 Sale con 1 si hay algún fallo o algún K901. Nunca modifica nada fuera de DIR."""
 import random, subprocess, sys, os
 
-K = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "kilo.py")
+K = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tenaxo.py")
 ALPH = ["a", "b", "z", "é", "€", "𝄞", "\"", "\\", "\n", "\t", "\r", "\0", "(", "\x7f", "0", " ", "ñ", "ß", "😀", "\x01", "日", ",", ","]
 
 
@@ -224,7 +224,7 @@ def gen(seed):
 
 
 def run(src, exp, d, san):
-    p = os.path.join(d, "f.kilo"); open(p, "w").write(src)
+    p = os.path.join(d, "f.tnax"); open(p, "w").write(src)
     args = ["python3", K, "run", p] + (["--sanitize"] if san else [])
     res = subprocess.run(args, capture_output=True, timeout=300)
     return res.returncode == 0 and res.stdout == exp, res
@@ -243,7 +243,7 @@ if __name__ == "__main__":
             if not ok:
                 bad += 1
                 if b"K901" in res.stderr: k901 += 1
-                open(os.path.join(d, f"bad_{s}_{int(san)}.kilo"), "w").write(src)
+                open(os.path.join(d, f"bad_{s}_{int(san)}.tnax"), "w").write(src)
                 open(os.path.join(d, f"bad_{s}_{int(san)}.exp"), "wb").write(exp)
                 open(os.path.join(d, f"bad_{s}_{int(san)}.got"), "wb").write(res.stdout + b"\n--stderr--\n" + res.stderr)
                 print("FALLO", s, san, res.returncode, res.stderr[:300], file=sys.stderr, flush=True)

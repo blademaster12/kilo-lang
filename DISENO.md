@@ -1,10 +1,10 @@
-# Kilo — diseño del lenguaje (documento original de la v0.1)
+# Tenaxo — diseño del lenguaje (documento original de la v0.1)
 
 > Documento histórico: explica las decisiones de partida. Lo que hace hoy el lenguaje está en `SPEC.md`.
 
 Objetivo: un lenguaje para todo, seguro, fiable, rápido, ligero, fácil de entender para humanos **y** para IAs.
 
-Honestidad: «sin errores» absoluto no existe. Kilo hace **imposibles por diseño** clases enteras de fallos y convierte el resto en errores claros, con línea y código estable.
+Honestidad: «sin errores» absoluto no existe. Tenaxo hace **imposibles por diseño** clases enteras de fallos y convierte el resto en errores claros, con línea y código estable.
 
 ## 1. Estudio: qué tomamos y qué evitamos
 
@@ -21,7 +21,7 @@ Honestidad: «sin errores» absoluto no existe. Kilo hace **imposibles por dise�
 | Rattle (Anthropic) | Contratos `requires/ensures` probados | 16 GB RAM, complejidad de pruebas |
 | COBOL / Java BigDecimal | Decimal exacto para dinero | Verbosidad |
 
-## 2. Principios de Kilo
+## 2. Principios de Tenaxo
 
 1. **Una sola forma** de escribir cada cosa → humanos e IAs generan el mismo código, menos ambigüedad.
 2. **Tipos estáticos con inferencia**: `let x = 5` ya es `Int`. Nada de `any`.
@@ -29,12 +29,12 @@ Honestidad: «sin errores» absoluto no existe. Kilo hace **imposibles por dise�
 4. **Sin null, sin excepciones** (v0.2: `Maybe` / `Result` obligatorios de tratar).
 5. **Números honestos**: `Int` de 64 bits con desbordamiento detectado siempre; `Dec` decimal exacto (12 decimales) para dinero. Sin conversiones implícitas Int↔Dec.
 6. **Efectos visibles**: `pure fn` no puede imprimir ni llamar a funciones impuras (el compilador lo comprueba).
-7. **Errores para humanos y para IAs**: `archivo:línea:col: error K104: mensaje + cómo arreglarlo`, y `kilo check --json` para agentes.
+7. **Errores para humanos y para IAs**: `archivo:línea:col: error K104: mensaje + cómo arreglarlo`, y `tenaxo check --json` para agentes.
 8. **Rápido y ligero**: compila a C → binario nativo de pocos KB, velocidad de C. El compilador es un único archivo.
 
 ## 3. Sintaxis v0.1
 
-```kilo
+```tenaxo
 pure fn apr(rate8h: Dec) -> Dec {
     return rate8h * 3.0 * 365.0
 }

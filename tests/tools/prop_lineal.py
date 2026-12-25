@@ -3,7 +3,7 @@
 constructor o una instrucción distinta. Se mide lo que reserva el programa (bytes pedidos a k_alloc_obj, no el tiempo: no depende
 de la carga) con 1.000 y 2.000 vueltas: en el sitio son menos de 1,1 MB (el Map crece x4: la razón entre los dos tamaños no sirve de medida);
 una sola copia por vuelta pasa de 16 MB. Tope: 3 MB. SPEC §4 («Regla de propiedad»).
-  prop_lineal.py [--kilo RUTA] [--ver] [--solo FORMA]"""
+  prop_lineal.py [--tenaxo RUTA] [--ver] [--solo FORMA]"""
 import os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -120,9 +120,9 @@ def program(name, col):
 
 
 def main(a):
-    path = a[a.index("--kilo") + 1] if "--kilo" in a else os.path.join(HERE, "..", "..", "kilo.py")
-    k = prop_diff.load(path, "kilo_l")
-    d = tempfile.mkdtemp(prefix="kilo-lin-")
+    path = a[a.index("--tenaxo") + 1] if "--tenaxo" in a else os.path.join(HERE, "..", "..", "tenaxo.py")
+    k = prop_diff.load(path, "tenaxo_l")
+    d = tempfile.mkdtemp(prefix="tenaxo-lin-")
     bad = n = 0
     for name in [*FORMS, *FUNCS] if "--solo" not in a else [a[a.index("--solo") + 1]]:
         for col in COLS:
@@ -132,9 +132,9 @@ def main(a):
                 for size in (1000, 2000):
                     c = k.compile_src(program(name, col).replace("N)", f"{size})").replace("..N ", f"..{size} ").encode())
                     c = c.replace("    o->rc = 1; o->bytes = real;", "    k_total += total; o->rc = 1; o->bytes = real;", 1).replace("static size_t k_mem_used", "static size_t k_total = 0;\nstatic size_t k_mem_used", 1)
-                    c = c.replace("k_flush_out();\n#ifdef KILO_CHECK_LEAKS", "k_flush_out(); fprintf(stderr, \"%zu\", k_total);\n#ifdef KILO_CHECK_LEAKS", 1)
+                    c = c.replace("k_flush_out();\n#ifdef TENAXO_CHECK_LEAKS", "k_flush_out(); fprintf(stderr, \"%zu\", k_total);\n#ifdef TENAXO_CHECK_LEAKS", 1)
                     open(f"{d}/x.c", "w").write(c)
-                    subprocess.run(["gcc", "-std=gnu11", "-O2", "-w", "-DKILO_CHECK_LEAKS", "-o", f"{d}/x", f"{d}/x.c"], check=True)
+                    subprocess.run(["gcc", "-std=gnu11", "-O2", "-w", "-DTENAXO_CHECK_LEAKS", "-o", f"{d}/x", f"{d}/x.c"], check=True)
                     r = subprocess.run([f"{d}/x"], capture_output=True, text=True, timeout=120)
                     tot.append(int(r.stderr) if r.returncode == 0 else None)
                 ratio = tot[1] / tot[0]

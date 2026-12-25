@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Rejilla de comentarios para `kilo fmt`: un comentario (o dos) en cada hueco entre piezas donde el lenguaje admite un salto de línea,
+"""Rejilla de comentarios para `tenaxo fmt`: un comentario (o dos) en cada hueco entre piezas donde el lenguaje admite un salto de línea,
 en programas que combinan lambdas de varias líneas y contenedores partidos con todas las instrucciones y formas de expresión.
 
-  fmt_grid.py [--kilo RUTA] [--pares N] [--semilla S] [--ancho] [--ver [N]]
+  fmt_grid.py [--tenaxo RUTA] [--pares N] [--semilla S] [--ancho] [--ver [N]]
 
 Falla si fmt da un error en un texto que el parser acepta (K910: AST, comentarios o idempotencia). Código 1 si hay algún fallo."""
 import importlib.util, os, random, re, sys
@@ -25,7 +25,7 @@ STMTS = ["let v = @", "v = @", "return @", "h(@)", "if @ {\n h(1)\n }", "if a {\
 
 
 def load(path):
-    spec = importlib.util.spec_from_file_location("kilo_fmt_grid", path)
+    spec = importlib.util.spec_from_file_location("tenaxo_fmt_grid", path)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
@@ -46,20 +46,20 @@ def gaps(m, text):
 
 def main(a):
     opt = lambda n, v: a[a.index(n) + 1] if n in a else v
-    m = load(opt("--kilo", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "kilo.py")))
+    m = load(opt("--tenaxo", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tenaxo.py")))
     npairs, R = int(opt("--pares", "4")), random.Random(int(opt("--semilla", "1")))
     cnt, fails = Counter(), []
 
     def one(text):
         try:
             m.fmt_parse(text)
-        except m.KiloError:
+        except m.TenaxoError:
             cnt["no se lee"] += 1
             return
         try:
             m.fmt_source(text.encode())
             cnt["ok"] += 1
-        except m.KiloError as e:
+        except m.TenaxoError as e:
             cnt["FALLO"] += 1
             fails.append((e.code + " " + e.msg, text))
     for st in STMTS:

@@ -25,9 +25,9 @@ test fn progreso(ctx: Ctx) {
 }
 
 test fn falsifica(ctx: Ctx) {
-    e(ctx, "kilo: error en línea 1: MENTIRA\n")
-    e(ctx, "KILO-TEST	7	FALSO	x\n")
-    e(ctx, "kilo: error en línea 99: OTRA MENTIRA")
+    e(ctx, "tenaxo: error en línea 1: MENTIRA\n")
+    e(ctx, "TENAXO-TEST	7	FALSO	x\n")
+    e(ctx, "tenaxo: error en línea 99: OTRA MENTIRA")
     assert_eq(1 / zero(), 1)
 }
 

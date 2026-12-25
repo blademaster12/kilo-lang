@@ -1,5 +1,5 @@
 // CLI con argumentos: APR anual de funding desde un CSV ("símbolo,tasa por 8 h", una línea por activo).
-//   kilo.py run ejemplos/cli_args.kilo --allow args --allow write --allow stderr --allow read:DIR -- funding.csv [MIN_APR]
+//   tenaxo.py run ejemplos/cli_args.tnax --allow args --allow write --allow stderr --allow read:DIR -- funding.csv [MIN_APR]
 // - el primer argumento es un archivo dentro de DIR (datos de ejemplo: ejemplos/datos/funding.csv); el segundo (opcional) es el APR
 //   mínimo en valor absoluto para mostrar, como FRACCIÓN (5 = 500 %; la tabla, en cambio, muestra porcentajes)
 // - la salida va a stdout; los mensajes de error, a stderr; el código de salida es 0 (bien), 1 (error de datos) o 2 (uso)
