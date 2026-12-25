@@ -94,7 +94,7 @@ EXPECT = {
     "funcional.tnax": ("", 'grandes: ["BTC", "ETH"]\ntotal: 57300.325\nneto tras dos comisiones: 57128.54\nordenados por importe: ["SOL", "ETH", "BTC"]\nprimero: Some("btc") None\n', 0),
     "palabras.tnax": ("btc\neth\nbtc\nsol\n\nbtc\neth\n", 'palabras: 6 | distintas: 3\nbtc 3\neth 2\nsol 1\nmás frecuente: Some(Cuenta{palabra: "btc", veces: 3})\n', 0),
     "texto.tnax": ("", 'hola Año: len=4 bytes, n+1=4, ok=true\npar: \'Par{clave: "k", valor: 7}\' lista: \'[1, 2, 3]\' nada: \'None\'\n'
-                       '[k]ilo [a]b\na ñ b €\ntrue true true true true\n["Manzana", "Zorro", "abeja", "pera", "ñu"]\n'
+                       '[t]enaxo [a]b\na ñ b €\ntrue true true true true\n["Manzana", "Zorro", "abeja", "pera", "ñu"]\n'
                        'comillas "Año" y barra \\(n)\n', 0),
     "pruebas.tnax": ("", "limita(15, 0, 10) = 10\nmedia([1, 2, 4]) = 2.333333333333\n", 0),
     "io_eco.tnax": ("a\n\nb\r\nñ", "1: a\n2: \n3: b\n4: ñ\n-- 4 líneas\n", 0),
