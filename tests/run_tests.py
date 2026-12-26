@@ -6413,6 +6413,50 @@ def v04_http():
         srv.shutdown()
 
 
+def v04_jobs():
+    """v0.4: tenaxo test --jobs=N. Mismo informe y mismo código que uno tras otro (en el orden del archivo), de verdad a la vez,
+    valores fuera de 1..64 o no ASCII -> 2, solo con `test`, y una señal a mitad no deja procesos de test vivos."""
+    tmp = tempfile.mkdtemp(prefix="tenaxo-jobs-")
+    f = os.path.join(tmp, "par.tnax")
+    src = "fn lento(n: Int) -> Int {\n    var a = 0\n    for i in 0..n { a = (a + i * 7) % 1000003 }\n    return a\n}\n\n"
+    for k in range(6):
+        src += f"test fn t{k}() {{\n    assert(lento({20000000 + k}) >= 0)\n}}\n\n"
+    src += "test fn falla() {\n    assert_eq(1, 2)\n}\n\ntest fn panico() {\n    let xs = [1]\n    print(xs[3])\n}\n\nfn main() {\n}\n"
+    open(f, "w").write(src)
+    a = run(["test", f])
+    b = run(["test", f, "--jobs=4"])
+    check("v04/jobs: mismo informe y código que sin --jobs", a.returncode == 1 and b.returncode == 1 and a.stdout == b.stdout
+          and b"6 pasados, 2 fallados" in b.stdout, repr((a.returncode, b.returncode, a.stdout[-200:], b.stdout[-200:])))
+    c = run(["test", f, "--jobs=3", "--filter=t"])
+    check("v04/jobs: con --filter", c.returncode == 0 and b"6 pasados, 0 fallados" in c.stdout, repr(c.stdout[-120:]))
+    for bad in ("0", "65", "x", "\u0663", "", "-1"):
+        r = run(["test", f, "--jobs=" + bad])
+        check(f"v04/jobs: --jobs={bad!r} -> 2", r.returncode == 2 and b"--jobs" in r.stderr, repr(r.stderr[:120]))
+    r = run(["test", f, "--jobs=2", "--jobs=2"])
+    check("v04/jobs: repetida -> 2", r.returncode == 2 and b"repetida" in r.stderr, repr(r.stderr[:120]))
+    r = run(["run", f, "--jobs=2"])
+    check("v04/jobs: solo con test", r.returncode == 2 and b"desconocida" in r.stderr, repr(r.stderr[:120]))
+    # concurrencia real: hasta 4 hijos a la vez; y SIGINT a mitad -> 130, sin procesos de test vivos
+    slow = os.path.join(tmp, "lento.tnax")
+    open(slow, "w").write(src.replace("20000000", "400000000"))
+    p = subprocess.Popen(TENAXO + ["test", slow, "--jobs=4"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    mx, t0 = 0, time.time()
+    while p.poll() is None and time.time() - t0 < 4:
+        kids = subprocess.run(["pgrep", "-c", "-P", str(p.pid)], capture_output=True, text=True).stdout.strip()
+        mx = max(mx, int(kids or 0))
+        if mx >= 4:
+            break
+        time.sleep(0.05)
+    kids = subprocess.run(["pgrep", "-P", str(p.pid)], capture_output=True, text=True).stdout.split()
+    p.send_signal(signal.SIGINT)
+    _, err = p.communicate(timeout=30)
+    time.sleep(0.3)
+    alive = [k for k in kids if os.path.exists(f"/proc/{k}")]
+    check("v04/jobs: 4 tests a la vez", mx == 4, mx)
+    check("v04/jobs: SIGINT a mitad -> 130 y sin hijos vivos", p.returncode == 130 and not alive, repr((p.returncode, alive, err[-120:])))
+    shutil.rmtree(tmp, True)
+
+
 def v04_wasm():
     """v0.4: build --wasm (wasm32-wasi). Los ejemplos sin `use io` dan bajo Node exactamente la misma salida y el mismo código que
     el binario nativo; una recursión sin fin es un trap (70) y no escribe nada raro; `use io`, --sanitize y run --wasm se rechazan."""
@@ -6541,6 +6585,7 @@ SUITE = [
     ("v04_clang_examples", v04_clang_examples),
     ("v04_http", v04_http),
     ("v04_wasm", v04_wasm),
+    ("v04_jobs", v04_jobs),
 ]
 
 

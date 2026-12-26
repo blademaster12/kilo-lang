@@ -8,7 +8,7 @@ Uso:
   tenaxo.py check archivo.tnax [--json]  solo comprueba (humanos o IAs)
   tenaxo.py c     archivo.tnax           muestra el C generado
   tenaxo.py fmt   archivo.tnax [--check] [--write]   formatea (stdout; --check: código 1 si cambiaría; --write: atómico)
-  tenaxo.py test  archivo.tnax [--allow CAP]... [--filter=TEXTO]   ejecuta los `test fn` (un proceso por test)
+  tenaxo.py test  archivo.tnax [--allow CAP]... [--filter=TEXTO] [--jobs=N]   ejecuta los `test fn` (un proceso por test; N a la vez)
   tenaxo.py check|test DIR/lib/m.tnax --root DIR   el archivo es un módulo del proyecto DIR: sus `import` se buscan desde DIR
 Opciones: --sanitize (ASan+UBSan, para pruebas), --mem-limit=MB (16..1024, por defecto 1024; solo run, build y test),
           --debug (con run, build y test: muestra la salida de gcc si falla el C generado y los avisos de gcc que no son error), --json (todos los subcomandos),
@@ -8281,7 +8281,48 @@ def show_line(s, width=300):
     return s if len(s) <= width else s[:width] + f"… (+{len(s) - width} caracteres)"
 
 
-def run_tests(binary, path, allows, filt):
+def _run_test_procs(binary, sel, allow_args, jobs):
+    """(v0.4) Arranca el proceso de cada test; con jobs > 1, hasta `jobs` a la vez (hilos que solo esperan a su hijo). Devuelve
+    los resultados EN EL ORDEN de `sel` (el informe no depende de cuál acabe antes). Una señal se atiende en el hilo principal:
+    Interrupted sale de aquí y cleanup_all mata a los hijos que sigan vivos."""
+    def one(i):
+        env = dict(os.environ)
+        env["TENAXO_TEST_INDEX"] = str(i)
+        try:
+            return run_capped([binary] + allow_args, env, chan=True)
+        except OSError as e:
+            raise cannot_exec(e, binary) from None       # es del equipo (noexec, sin procesos...), no del test: K903, no «falló»
+    if jobs <= 1 or len(sel) <= 1:
+        for i, _, _ in sel:
+            _check_signal()
+            yield one(i)
+        return
+    import concurrent.futures as cf
+    ex = cf.ThreadPoolExecutor(max_workers=min(jobs, len(sel)))
+    try:
+        futs = [ex.submit(one, i) for i, _, _ in sel]
+        for f in futs:
+            while True:
+                _check_signal()
+                try:
+                    r = f.result(timeout=0.2)
+                    break
+                except cf.TimeoutError:
+                    continue
+            yield r
+    finally:
+        for f in futs if "futs" in locals() else ():
+            f.cancel()
+        if _SIGST["seen"] is not None or sys.exc_info()[0] is not None:
+            for p_, _ in list(_CHILDREN.values()):      # los que siguen corriendo: fuera antes de esperar a los hilos
+                try:
+                    os.killpg(p_.pid, __import__('signal').SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+        ex.shutdown(wait=True)
+
+
+def run_tests(binary, path, allows, filt, jobs=1):
     """tenaxo test: ejecuta cada `test fn` en SU PROCESO (el ejecutable se arranca una vez por test con TENAXO_TEST_INDEX=N): un assert
     fallido (código 72), un error de ejecución (70), una señal o un test que no acaba no impiden los demás. stdin es /dev/null.
     La salida de cada test se lee con tope (`run_capped`): un test que inunda la salida falla solo ese test."""
@@ -8291,14 +8332,7 @@ def run_tests(binary, path, allows, filt):
     allow_args = [x for a in allows for x in ("--allow", a)]
     if filt and not sel:        # (o3) una errata en el filtro no debe pasar por «todo bien» en silencio
         print(f"tenaxo: ningún test contiene '{safe_path(filt[0])[:60]}' en su nombre (--filter): no se ejecutó ninguno", file=sys.stderr)
-    for i, name, line in sel:
-        _check_signal()
-        env = dict(os.environ)
-        env["TENAXO_TEST_INDEX"] = str(i)
-        try:
-            rc, out_b, err_b, tot = run_capped([binary] + allow_args, env, chan=True)
-        except OSError as e:
-            raise cannot_exec(e, binary) from None       # es del equipo (noexec, sin procesos...), no del test: K903, no «falló»
+    for (i, name, line), (rc, out_b, err_b, tot) in zip(sel, _run_test_procs(binary, sel, allow_args, jobs)):
         err = err_b.decode("utf-8", "replace")
         # (H8 fix2 n1) el diagnóstico de un test sale SOLO del canal del runtime (nunca de lo que el test escribió en stderr:
         # sin «última línea», sin falsificación, aunque stderr se haya truncado, cerrado o acabe sin salto de línea)
@@ -8395,7 +8429,7 @@ def main(argv):
     # (m5) nada desconocido se ignora: una errata como --alow=write no puede dar un programa «sin permisos» en silencio
     for f in flag_list:
         if not (f in ("--json", "--sanitize", "--debug", "--fast") or f.startswith("--mem-limit=") or (cmd == "build" and f == "--wasm")
-                or (cmd == "fmt" and f in ("--check", "--write")) or (cmd == "test" and f.startswith("--filter="))):
+                or (cmd == "fmt" and f in ("--check", "--write")) or (cmd == "test" and f.startswith(("--filter=", "--jobs=")))):
             print(f"tenaxo: opción desconocida '{safe_path(f[:60])}'", file=sys.stderr)
             return 2
     # (r2) una opción repetida no se acepta en silencio (--sanitize --sanitize, --mem-limit=16 --mem-limit=32) ni una opción
@@ -8408,6 +8442,12 @@ def main(argv):
             print(f"tenaxo: opción repetida '{safe_path(opt)}'", file=sys.stderr)
             return 2
         seen.add(opt)
+        if opt == "--jobs":          # (v0.4) tests a la vez: 1..64 en ASCII (por defecto 1, uno tras otro)
+            v = f.split("=", 1)[1]
+            if not (v.isascii() and v.isdigit() and 1 <= int(v) <= 64):
+                print(f"tenaxo: --jobs necesita un número entre 1 y 64, no '{safe_path(v[:20])}'", file=sys.stderr)
+                return 2
+            continue
         if opt in ("--check", "--write", "--filter"):
             continue
         if opt != "--json" and args[0] not in ("run", "build", "test"):
@@ -8582,7 +8622,8 @@ def build_and_go(cmd, path, csrc, out, flags, allows, prog_args, mem_mb, as_json
             print(f"binario: {safe_path(out)}")
             return 0
         if cmd == "test":
-            return run_tests(binary, path, allows, [f.split("=", 1)[1] for f in flags if f.startswith("--filter=")])
+            return run_tests(binary, path, allows, [f.split("=", 1)[1] for f in flags if f.startswith("--filter=")],
+                             next((int(f.split("=", 1)[1]) for f in flags if f.startswith("--jobs=")), 1))
         sys.stdout.flush()
         try:
             p = spawn([binary] + [x for a in allows for x in ("--allow", a)] + (["--"] + prog_args if prog_args is not None else []), False)
