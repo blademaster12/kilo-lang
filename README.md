@@ -10,7 +10,7 @@
 **English** · [Español](README.es.md)
 
 > [!WARNING]
-> **Experimental (v0.3.1).** Linux only. Tenaxo was built with AI agents and tested adversarially by other AI agents. **No human security expert has audited it.** Don't use it yet for money, for production, or to compile code from people you don't trust.
+> **Experimental (v0.4.0).** Linux only. Tenaxo was built with AI agents and tested adversarially by other AI agents. **No human security expert has audited it.** Don't use it yet for money, for production, or to compile code from people you don't trust.
 
 ```tenaxo
 pure fn apr(rate8h: Dec) -> Dec {
@@ -73,6 +73,21 @@ Granting capabilities:
 
 Run `./tenaxo.py` directly when you can: it starts Python in isolated mode, which `python3 tenaxo.py` does not.
 
+New in 0.4:
+
+```sh
+./tenaxo.py build ejemplos/hola.tnax --wasm      # WebAssembly; run it with: node tools/run-wasm.mjs ejemplos/hola.wasm
+./tenaxo.py run prog.tnax --allow net:api.example.com   # http_get / http_post, only to that host
+./tenaxo.py run ejemplos/hola.tnax --fast        # no optimisation, faster compile while developing
+./tenaxo.py test ejemplos/pruebas.tnax --jobs=4  # tests in parallel
+TENAXO_CC=clang ./tenaxo.py run ejemplos/hola.tnax
+python3 tools/tnpkg.py std json                  # JSON from the standard library into deps/
+python3 tools/tnpkg.py add https://github.com/USER/REPO --as lib   # a package pinned to a commit
+```
+
+Rebuilding an unchanged program reuses the binary from `~/.cache/tenaxo` (`TENAXO_NO_CACHE=1` turns it off).
+Editor: VS Code extension in [`editors/textmate`](editors/textmate) (colours, live errors, formatting, outline).
+
 ## A quick tour
 
 ```tenaxo
@@ -122,6 +137,7 @@ There are also structs, `Map[K, V]`, lambdas, modules (`import "util.tnax" as u`
 ./test.sh                                 # quick check, under a minute or two
 python3 tests/run_tests.py --only special # one section
 python3 tests/run_tests.py --fuzz 300     # everything: fuzzers, ASan and UBSan; about two hours on 2 cores
+python3 tests/run_tests.py --shard 2/6    # one sixth of it (CI runs the six shards in parallel)
 ```
 
 ## Roadmap
@@ -129,11 +145,11 @@ python3 tests/run_tests.py --fuzz 300     # everything: fuzzers, ASan and UBSan;
 Ideas, not promises. Open an issue if you want to take one:
 
 - English error messages, selectable by language
-- JSON in the standard library
-- Language server and editor syntax highlighting
+- `use io` (files, clock) for WebAssembly builds
+- Mutual tail calls that do not depend on the C optimizer (#10)
 - musl and macOS support
 - Checked `requires` / `ensures` contracts
-- WebAssembly backend
+- Version ranges in `tnpkg`
 
 ## Contributing
 
