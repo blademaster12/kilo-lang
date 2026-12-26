@@ -1,0 +1,130 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Tenaxo",
+  "scopeName": "source.tenaxo",
+  "fileTypes": ["tnax"],
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#string" },
+    { "include": "#number" },
+    { "include": "#declaration" },
+    { "include": "#keyword" },
+    { "include": "#type" },
+    { "include": "#constant" },
+    { "include": "#builtin" },
+    { "include": "#call" },
+    { "include": "#field" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.double-slash.tenaxo",
+      "match": "//.*$"
+    },
+    "string": {
+      "name": "string.quoted.double.tenaxo",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.tenaxo",
+          "match": "\\\\[ntr0\\\\\"]"
+        },
+        {
+          "name": "meta.interpolation.tenaxo",
+          "begin": "\\\\\\(",
+          "end": "\\\\)",
+          "beginCaptures": {
+            "0": { "name": "punctuation.section.interpolation.begin.tenaxo" }
+          },
+          "endCaptures": {
+            "0": { "name": "punctuation.section.interpolation.end.tenaxo" }
+          },
+          "patterns": [{ "include": "$self" }]
+        }
+      ]
+    },
+    "number": {
+      "name": "constant.numeric.tenaxo",
+      "match": "\\b[0-9][0-9_]*(\\.[0-9][0-9_]*)?\\b"
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.function.tenaxo" },
+            "2": { "name": "entity.name.function.tenaxo" }
+          }
+        },
+        {
+          "match": "\\b(struct|enum)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.tenaxo" },
+            "2": { "name": "entity.name.type.tenaxo" }
+          }
+        }
+      ]
+    },
+    "keyword": {
+      "patterns": [
+        {
+          "name": "keyword.control.tenaxo",
+          "match": "\\b(if|else|while|for|in|match|return)\\b"
+        },
+        {
+          "name": "storage.type.tenaxo",
+          "match": "\\b(fn|struct|enum|let|var|pure|pub|use|import|as|test|io)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.tenaxo",
+          "match": "\\b(and|or|not)\\b"
+        }
+      ]
+    },
+    "type": {
+      "patterns": [
+        {
+          "name": "support.type.tenaxo",
+          "match": "\\b(Int|Dec|Bool|Text|List|Maybe|Result|Map|Ctx)\\b"
+        },
+        {
+          "name": "entity.name.type.tenaxo",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "constant": {
+      "patterns": [
+        {
+          "name": "constant.language.tenaxo",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "support.constant.tenaxo",
+          "match": "\\b(Some|None|Ok|Err)\\b"
+        }
+      ]
+    },
+    "builtin": {
+      "name": "support.function.builtin.tenaxo",
+      "match": "\\b(print|len|slice|parse_int|parse_dec|to_text|int|dec|map_new|map_put|map_get|map_has|map_remove|map_keys|map_len|split|join|trim|lower|upper|contains|replace|starts_with|ends_with|index_of|char_at|ord|chr|read_file|write_file|append_file|args|env|get_or|now|clock|today|random|exists|remove|mkdir|read_dir|assert|assert_eq)(?=\\s*\\()"
+    },
+    "call": {
+      "match": "\\b([a-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+      "captures": {
+        "1": { "name": "entity.name.function.call.tenaxo" }
+      }
+    },
+    "field": {
+      "match": "\\.([a-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "variable.other.property.tenaxo" }
+      }
+    },
+    "operator": {
+      "name": "keyword.operator.tenaxo",
+      "match": "->|=>|\\.\\.|==|!=|<=|>=|[-+*/%<>=?:]"
+    }
+  }
+}
