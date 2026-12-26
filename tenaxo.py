@@ -1198,9 +1198,11 @@ TEXT_FNS = {
     "pad_left": (["Text", "Int", "Text"], "Text"), "pad_right": (["Text", "Int", "Text"], "Text"),
     "repeat": (["Text", "Int"], "Text"), "fmt_dec": (["Dec", "Int"], "Text"),
 }
-IO_FNS = {"write", "write_line", "read_file", "write_file", "write_err", "args", "now_ms"}   # solo existen (y se reservan) con `use io`
-IO_ARITY = {"read_line": 1, "write": 2, "write_line": 2, "read_file": 2, "write_file": 3, "write_err": 2, "args": 1, "now_ms": 1}
-IO_CAP_BITS = {"read": 1, "write": 2, "readdir": 4, "writedir": 8, "args": 16, "stderr": 32, "clock": 64}
+IO_FNS = {"write", "write_line", "read_file", "write_file", "write_err", "args", "now_ms",
+          "http_get", "http_post"}   # solo existen (y se reservan) con `use io`; http_* desde v0.4
+IO_ARITY = {"read_line": 1, "write": 2, "write_line": 2, "read_file": 2, "write_file": 3, "write_err": 2, "args": 1, "now_ms": 1,
+            "http_get": 2, "http_post": 4}
+IO_CAP_BITS = {"read": 1, "write": 2, "readdir": 4, "writedir": 8, "args": 16, "stderr": 32, "clock": 64, "net": 128}
 CMP_NAME = {"==": "eq", "!=": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge"}
 MAX_INSTANCES = 1000
 MAX_TYPE_DEPTH = 24     # anidamiento máximo de un tipo deducido al instanciar una función genérica
@@ -3281,6 +3283,12 @@ class Gen:
             rt = ("Result", _LT)
             self.need(rt)
             return self.temp(rt, f"k_io_args({caps})", own=True), rt
+        if n in ("http_get", "http_post"):
+            rt = ("Result", "Text")
+            self.need(rt)
+            if n == "http_get":
+                return self.temp(rt, f"k_io_http({caps}, {vals[0]}, false, K_EMPTY, K_EMPTY)", own=True), rt
+            return self.temp(rt, f"k_io_http({caps}, {vals[0]}, true, {vals[1]}, {vals[2]})", own=True), rt
         if n == "read_file":
             rt = ("Result", "Text")
             self.need(rt)
@@ -4386,6 +4394,8 @@ class Gen:
         """C de la E/S con capacidades: análisis de las banderas del binario + las funciones usadas."""
         files = bool(self.io_used & {"read_file", "write_file"})
         out = [f"#define K_FILES {1 if files else 0}", PRELUDE_CAPS]
+        if self.io_used & {"http_get", "http_post"}:
+            out.append(PRELUDE_HTTP)
         names = {"RI": self.mangle(("Result", "Int")), "RT": self.mangle(("Result", "Text")), "RLT": self.mangle(("Result", _LT)),
                  "LT": self.mangle(_LT),
                  "RML": self.mangle(("Result", ("Maybe", "Text"))), "MT": self.mangle(("Maybe", "Text"))}
@@ -5271,7 +5281,13 @@ PRELUDE_CAPS = r"""
 #define K_CAP_ARGS 16
 #define K_CAP_STDERR 32
 #define K_CAP_CLOCK 64
+#define K_CAP_NET 128
+#define K_MAX_NET_HOSTS 16
 static int k_fd_r = -1, k_fd_w = -1;
+/* v0.4: --allow net:HOST (hasta 16, comparación exacta sin mayúsculas/minúsculas) o --allow net (cualquier host) */
+static const char *k_net_hosts[K_MAX_NET_HOSTS];
+static int k_net_nhosts = 0;
+static bool k_net_any = false;
 static char **k_prog_argv = NULL;      /* argumentos del programa (los que van después de `--`) */
 static int k_prog_argc = 0;
 /* Texto ajeno (un argumento, una ruta) dentro de un mensaje: sin caracteres de control, igual que vis() en tenaxo.py (C0, DEL, C1,
@@ -5298,7 +5314,7 @@ static void k_write_vis(const char *a) {
 __attribute__((noreturn)) static void k_usage(const char *m, const char *a) {
     k_write_all(2, "tenaxo: ", 8); k_write_all(2, m, strlen(m));
     if (a) { k_write_all(2, " '", 2); k_write_vis(a); k_write_all(2, "'", 1); }
-    static const char h[] = "\nuso: programa [--allow read|write|stderr|args|clock|read:DIR|write:DIR]... [-- argumentos...]\n";
+    static const char h[] = "\nuso: programa [--allow read|write|stderr|args|clock|net|net:HOST|read:DIR|write:DIR]... [-- argumentos...]\n";
     k_write_all(2, h, sizeof h - 1);
     _exit(2);
 }
@@ -5315,6 +5331,20 @@ static int64_t k_parse_args(int argc, char **argv) {
         else if (strcmp(v, "stderr") == 0) caps |= K_CAP_STDERR;
         else if (strcmp(v, "args") == 0) caps |= K_CAP_ARGS;
         else if (strcmp(v, "clock") == 0) caps |= K_CAP_CLOCK;
+        else if (strcmp(v, "net") == 0) { k_net_any = true; caps |= K_CAP_NET; }
+        else if (strncmp(v, "net:", 4) == 0) {
+            const char *h = v + 4;
+            size_t hl = strlen(h);
+            if (hl == 0 || hl > 253) k_usage("host no válido en", v);
+            for (size_t j = 0; j < hl; j++) {
+                unsigned char c = (unsigned char)h[j];
+                if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-'))
+                    k_usage("host no válido (solo letras, cifras, '.' y '-') en", v);
+            }
+            if (k_net_nhosts == K_MAX_NET_HOSTS) k_usage("demasiados --allow net:HOST (máx. 16):", v);
+            k_net_hosts[k_net_nhosts++] = h;
+            caps |= K_CAP_NET;
+        }
         else if (strncmp(v, "read:", 5) == 0 || strncmp(v, "write:", 6) == 0) {
             bool r = v[0] == 'r';
             const char *d = v + (r ? 5 : 6);
@@ -5561,6 +5591,7 @@ static @RI@ k_io_write_err(int64_t caps, ktext t) {
     return (@RI@){ .ok = true, .v = n };
 }
 """,
+"http_get": "", "http_post": "",
 "args": r"""
 /* args(ctx): los argumentos que el invocador puso después de `--`, como Text UTF-8 válido; un argumento que no lo sea
    hace Err K093 (todo el resultado), igual que la entrada de read_line. No incluye el nombre del programa. */
@@ -5624,6 +5655,123 @@ static @RI@ k_io_write_file(int64_t caps, ktext path, ktext data) {
 }
 """,
 }
+
+PRELUDE_HTTP = r"""
+/* ---------- v0.4: http_get(ctx, url) y http_post(ctx, url, cuerpo, tipo) con libcurl ----------
+   Solo http:// y https:// (sin redirecciones: un 3xx es Err con su código). El host de la URL debe estar en --allow net:HOST
+   (o --allow net): la URL se analiza UNA vez con curl_url y curl usa ese mismo análisis (CURLOPT_CURLU), así que el host que se
+   comprueba es el host al que se conecta. Límites: 16 MiB de respuesta, 10 s para conectar, 30 s en total. Ok(cuerpo) solo con
+   2xx; el cuerpo debe ser UTF-8 válido (K093). Errores de red y códigos que no son 2xx: Err K097 con el motivo. */
+#define K_USES_HTTP 1
+#include <curl/curl.h>
+#include <strings.h>
+#define K_HTTP_MAX ((size_t)16 << 20)
+typedef struct { unsigned char *p; size_t n, cap; bool big; } k_http_buf;
+static size_t k_http_wr(char *d, size_t sz, size_t nm, void *u) {
+    k_http_buf *b = (k_http_buf *)u;
+    size_t n = sz * nm;
+    if (b->n + n > K_HTTP_MAX) { b->big = true; return 0; }
+    if (b->n + n > b->cap) {
+        size_t c = b->cap ? b->cap : 4096;
+        while (c < b->n + n) c *= 2;
+        unsigned char *q = realloc(b->p, c);
+        if (!q) { b->big = true; return 0; }
+        b->p = q; b->cap = c;
+    }
+    memcpy(b->p + b->n, d, n);
+    b->n += n;
+    return n;
+}
+static bool k_http_inited = false;
+static void k_http_fini(void) { curl_global_cleanup(); }
+static bool k_net_host_ok(const char *h) {
+    if (k_net_any) return true;
+    for (int i = 0; i < k_net_nhosts; i++) if (strcasecmp(k_net_hosts[i], h) == 0) return true;
+    return false;
+}
+static ktext k_http_err(const char *pre, const char *why) {
+    char m[512];
+    int n = snprintf(m, sizeof m, "K097: %s%s", pre, why ? why : "");
+    if (n < 0) n = 0;
+    if ((size_t)n >= sizeof m) n = (int)sizeof m - 1;
+    return k_copy((const unsigned char *)m, n);
+}
+static @RT@ k_io_http(int64_t caps, ktext url, bool post, ktext body, ktext ctype) {
+    if (!(caps & K_CAP_NET)) return (@RT@){ .ok = false, .err = K_ERR_TEXT("K090: capacidad denegada: el programa no recibió --allow net:HOST") };
+    if (url.n <= 0 || url.n > 8192 || memchr(url.p, 0, k_sz(url.n))
+        || (post && ctype.n > 0 && (ctype.n > 200 || memchr(ctype.p, 0, k_sz(ctype.n)) || memchr(ctype.p, '\n', k_sz(ctype.n))
+                                   || memchr(ctype.p, '\r', k_sz(ctype.n)))))
+        return (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: URL o tipo de contenido no válidos") };
+    if (!k_http_inited) {
+        if (curl_global_init(CURL_GLOBAL_DEFAULT) != 0) return (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: no se pudo iniciar libcurl") };
+        k_http_inited = true; atexit(k_http_fini);
+    }
+    char *u = malloc(k_sz(url.n) + 1);
+    if (!u) k_panic(0, "memoria agotada");
+    memcpy(u, url.p, k_sz(url.n)); u[url.n] = 0;
+    CURLU *h = curl_url();
+    char *scheme = NULL, *host = NULL;
+    @RT@ res;
+    if (!h || curl_url_set(h, CURLUPART_URL, u, 0) != CURLUE_OK || curl_url_get(h, CURLUPART_SCHEME, &scheme, 0) != CURLUE_OK
+        || curl_url_get(h, CURLUPART_HOST, &host, 0) != CURLUE_OK) {
+        res = (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: URL no válida") };
+        goto out;
+    }
+    if (strcmp(scheme, "http") != 0 && strcmp(scheme, "https") != 0) {
+        res = (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: solo se admiten URLs http:// y https://") };
+        goto out;
+    }
+    if (!k_net_host_ok(host)) {
+        res = (@RT@){ .ok = false, .err = k_http_err("capacidad denegada para el host ", host) };
+        goto out;
+    }
+    CURL *c = curl_easy_init();
+    if (!c) { res = (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: no se pudo iniciar libcurl") }; goto out; }
+    k_http_buf b = {0};
+    struct curl_slist *hd = NULL;
+    char eb[CURL_ERROR_SIZE]; eb[0] = 0;
+    curl_easy_setopt(c, CURLOPT_CURLU, h);
+#if LIBCURL_VERSION_NUM >= 0x075500
+    curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");
+#else
+    curl_easy_setopt(c, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+#endif
+    curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 0L);
+    curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 10L);
+    curl_easy_setopt(c, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(c, CURLOPT_NOPROXY, "*");
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "tenaxo");
+    curl_easy_setopt(c, CURLOPT_ERRORBUFFER, eb);
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, k_http_wr);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, &b);
+    if (post) {
+        char th[256];
+        snprintf(th, sizeof th, "Content-Type: %.*s", (int)ctype.n, (const char *)ctype.p);
+        hd = curl_slist_append(hd, th);
+        curl_easy_setopt(c, CURLOPT_HTTPHEADER, hd);
+        curl_easy_setopt(c, CURLOPT_POSTFIELDS, (const char *)body.p);
+        curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)body.n);
+    }
+    k_flush_out();
+    CURLcode rc = curl_easy_perform(c);
+    long code = 0;
+    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+    if (b.big) res = (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: respuesta demasiado grande (máx. 16 MiB)") };
+    else if (rc != CURLE_OK) res = (@RT@){ .ok = false, .err = k_http_err("", eb[0] ? eb : curl_easy_strerror(rc)) };
+    else if (code < 200 || code > 299) { char m[64]; snprintf(m, sizeof m, "HTTP %ld", code); res = (@RT@){ .ok = false, .err = k_http_err(m, NULL) }; }
+    else if (!k_utf8_valid(b.p, (int64_t)b.n)) res = (@RT@){ .ok = false, .err = K_ERR_TEXT("K093: la respuesta no es UTF-8 válido") };
+    else res = (@RT@){ .ok = true, .v = b.n ? k_copy(b.p, (int64_t)b.n) : K_EMPTY };
+    free(b.p);
+    curl_slist_free_all(hd);
+    curl_easy_cleanup(c);
+out:
+    curl_free(scheme); curl_free(host);
+    if (h) curl_url_cleanup(h);
+    free(u);
+    return res;
+}
+"""
 
 PRELUDE_IO = r"""
 #define K_MAX_LINE ((int64_t)16 << 20)
@@ -7463,6 +7611,8 @@ def _cache_put(cdir, key, src):
 
 # Fallos de gcc que son del equipo, no del C generado: (texto en su salida, explicación)
 GCC_ENV_ERRORS = [
+    ("curl/curl.h: No such file or directory", "faltan las cabeceras de libcurl, que usan http_get/http_post (p. ej. apt install libcurl4-openssl-dev)"),
+    ("cannot find -lcurl", "falta libcurl, que usan http_get/http_post (p. ej. apt install libcurl4-openssl-dev)"),
     ("No space left on device", "no queda espacio en la carpeta temporal; libera espacio o indica otra con TMPDIR"),
     ("Disk quota exceeded", "cuota de disco agotada en la carpeta temporal; libera espacio o indica otra con TMPDIR"),
     ("Read-only file system", "la carpeta temporal es de solo lectura; indica otra con TMPDIR"),
@@ -7523,7 +7673,7 @@ def build_c(csrc, d, sanitize=False, mem_mb=None, fast=False):
                          "TMPDIR") from None
     while True:
         try:
-            p = spawn([gcc, *flags, "-o", "prog", "prog.c"], True, cwd=d, env=_c_env(), stdin=subprocess.DEVNULL,
+            p = spawn([gcc, *flags, "-o", "prog", "prog.c", *(["-lcurl"] if "\n#define K_USES_HTTP 1\n" in csrc else [])], True, cwd=d, env=_c_env(), stdin=subprocess.DEVNULL,
                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, preexec_fn=limits)
         except (OSError, subprocess.SubprocessError) as e:
             raise EnvProblem(f"no se puede ejecutar gcc ({safe_path(gcc)}): {getattr(e, 'strerror', None) or e}") from None
@@ -8230,8 +8380,10 @@ def main(argv):
         print("tenaxo: capacidad repetida en --allow", file=sys.stderr)
         return 2
     for a in allows:
-        if not (a in ("read", "write", "stderr", "args", "clock") or re.fullmatch(r"(read|write):[^\0]+", a)):
-            print(f"tenaxo: capacidad no válida '{safe_path(a)[:200]}' (use: read, write, stderr, args, clock, read:DIR, write:DIR)", file=sys.stderr)
+        if not (a in ("read", "write", "stderr", "args", "clock", "net") or re.fullmatch(r"(read|write):[^\0]+", a)
+                or re.fullmatch(r"net:[A-Za-z0-9.-]{1,253}", a)):
+            print(f"tenaxo: capacidad no válida '{safe_path(a)[:200]}' (use: read, write, stderr, args, clock, net, net:HOST, read:DIR, "
+                  "write:DIR)", file=sys.stderr)
             return 2
     for d in ("read:", "write:"):
         if sum(a.startswith(d) for a in allows) > 1:

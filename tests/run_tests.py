@@ -6302,6 +6302,112 @@ def v04_clang_examples():
         check(f"v04/clang/{f}", r.returncode == code and r.stdout.decode() == out, repr((r.returncode, r.stdout[-200:], r.stderr[-200:])))
 
 
+def v04_http():
+    """v0.4: http_get/http_post (libcurl) contra un servidor local: Ok solo con 2xx, el host debe estar en --allow net:HOST (el
+    mismo análisis de la URL para comprobar y conectar: userinfo y fragmentos no engañan), sin redirecciones, límites de tamaño,
+    UTF-8, cabeceras sin saltos de línea, y --sanitize sin fugas. Se omite si no hay cabeceras de libcurl."""
+    import http.server, threading
+    probe = tempfile.mkdtemp(prefix="tenaxo-http-")
+    pc = os.path.join(probe, "c.c")
+    open(pc, "w").write("#include <curl/curl.h>\nint main(void) { return curl_version() == 0; }\n")
+    if subprocess.run(["gcc", pc, "-o", os.path.join(probe, "c"), "-lcurl"], capture_output=True).returncode:
+        print("  (v04_http omitido: no hay libcurl para compilar)")
+        return
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def reply(self, code, body, extra=()):
+            self.send_response(code)
+            for k, v in extra:
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/ok":
+                self.reply(200, "hola €".encode())
+            elif self.path == "/vacio":
+                self.reply(204, b"")
+            elif self.path == "/redir":
+                self.reply(302, b"", [("Location", "http://127.0.0.1:1/ok")])
+            elif self.path == "/grande":
+                self.reply(200, b"a" * ((16 << 20) + 1))
+            elif self.path == "/bytes":
+                self.reply(200, b"\xff\xfe")
+            else:
+                self.reply(404, b"no")
+
+        def do_POST(self):
+            d = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self.reply(201, (self.headers.get("Content-Type", "-") + "|").encode() + d)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{port}"
+    cases = [("get", f"{base}/ok", "OK hola €"), ("get", f"{base}/vacio", "OK "), ("get", f"{base}/nada", "ERR K097: HTTP 404"),
+             ("get", f"{base}/redir", "ERR K097: HTTP 302"), ("get", f"{base}/grande", "ERR K097: respuesta demasiado grande (máx. 16 MiB)"),
+             ("get", f"{base}/bytes", "ERR K093: la respuesta no es UTF-8 válido"),
+             ("get", f"http://localhost:{port}/ok", "ERR K097: capacidad denegada para el host localhost"),
+             ("get", f"http://127.0.0.1@evil.example:{port}/ok", "ERR K097: capacidad denegada para el host evil.example"),
+             ("get", f"http://evil.example:{port}/ok#@127.0.0.1", "ERR K097: capacidad denegada para el host evil.example"),
+             ("get", f"ftp://127.0.0.1:{port}/ok", "ERR K097: solo se admiten URLs http:// y https://"),
+             ("get", "file:///etc/passwd", "ERR K097: URL no válida"), ("get", "", "ERR K097: URL o tipo de contenido no válidos"),
+             ("get", "http://127.0.0.1:1/ok", None),
+             ("post", f"{base}/echo", "OK application/json|{\"a\": 1}"),
+             ("post_crlf", f"{base}/echo", "ERR K097: URL o tipo de contenido no válidos")]
+    calls = []
+    for i, (kind, url, _) in enumerate(cases):
+        u = json.dumps(url)
+        if kind == "get":
+            e = f"http_get(ctx, {u})"
+        elif kind == "post":
+            e = f"http_post(ctx, {u}, \"{{\\\"a\\\": 1}}\", \"application/json\")"
+        else:
+            e = f"http_post(ctx, {u}, \"x\", \"text/plain\\r\\nX-Evil: 1\")"
+        calls.append(f"    show(ctx, {e})")
+    prog = ("use io\n\nfn show(ctx: Ctx, r: Result[Text]) {\n    var line = \"\"\n    match r {\n        Ok(t) => {\n            line = \"OK \" + t\n"
+            "        }\n        Err(e) => {\n            line = \"ERR \" + e\n        }\n    }\n    match write_line(ctx, line) {\n        Ok(_) => {\n"
+            "        }\n        Err(_) => {\n        }\n    }\n}\n\nfn main(ctx: Ctx) {\n" + "\n".join(calls) + "\n}\n")
+    f = os.path.join(probe, "h.tnax")
+    open(f, "w").write(prog)
+    try:
+        for extra in ([], ["--sanitize"]):
+            r = run(["run", f, "--allow", "write", "--allow", "net:127.0.0.1", *extra], timeout=300)
+            got = r.stdout.decode("utf-8", "replace").split("\n")[:-1]
+            ok_all = r.returncode == 0 and len(got) == len(cases) and not r.stderr
+            diffs = [(c[1], g, c[2]) for c, g in zip(cases, got) if (g != c[2] if c[2] is not None else not g.startswith("ERR K097: "))]
+            check(f"v04/http {' '.join(extra) or 'normal'}: {len(cases)} casos (Ok, códigos, host, esquema, límites, UTF-8, cabeceras)",
+                  ok_all and not diffs, repr((r.returncode, r.stderr[-300:], diffs[:4], len(got))))
+        r = run(["run", f, "--allow", "write"])
+        got = r.stdout.decode().split("\n")[:-1]
+        check("v04/http sin --allow net: todo es K090", r.returncode == 0 and len(got) == len(cases) and all(g.startswith("ERR K090: ") for g in got), got[:3])
+        r = run(["run", f, "--allow", "write", "--allow", "net"])
+        got = r.stdout.decode().split("\n")[:-1]
+        check("v04/http --allow net (cualquier host): localhost también vale", len(got) == len(cases) and got[6] == "OK hola €", got[6:7])
+        for bad in ("net:", "net:a b", "net:x/y", "net:" + "a" * 254):
+            r = run(["run", f, "--allow", "write", "--allow", bad])
+            check(f"v04/http --allow {bad[:20]!r}: uso incorrecto (2)", r.returncode == 2 and b"capacidad no v" in r.stderr, r.stderr[:200])
+        exe = os.path.join(probe, "hb")
+        b = run(["build", f, "-o", exe])
+        many = [x for i in range(17) for x in ("--allow", f"net:h{i}.example")]
+        r = subprocess.run([exe, "--allow", "write", *many], capture_output=True, timeout=60)
+        check("v04/http: más de 16 --allow net:HOST en el binario es uso incorrecto (2)", b.returncode == 0 and r.returncode == 2 and b"16" in r.stderr, (b.returncode, r.returncode, r.stderr[:200]))
+        plain = os.path.join(probe, "p.tnax")
+        open(plain, "w").write("use io\n\nfn main(ctx: Ctx) {\n    match write_line(ctx, \"x\") {\n        Ok(_) => {\n        }\n        Err(_) => {\n        }\n    }\n}\n")
+        c = run(["c", plain])
+        check("v04/http: un programa sin http no lleva libcurl", c.returncode == 0 and b"curl" not in c.stdout, c.returncode)
+        r = run(["check", plain + "x"])
+        nm = os.path.join(probe, "n.tnax")
+        open(nm, "w").write("fn main() {\n    let http_get = 1\n    print(http_get)\n}\n")
+        r = run(["check", nm, "--json"])
+        check("v04/http: sin `use io`, http_get es un nombre libre (compatibilidad)", json.loads(r.stdout).get("ok") is True, r.stdout[:200])
+    finally:
+        srv.shutdown()
+
+
 # Orden de la batería completa. --list las muestra; --shard K/N ejecuta solo las secciones de índice ≡ K-1 (mód N)
 # (reparto para CI en paralelo: la unión de los N trozos es exactamente la batería completa, sin el fuzz final).
 SUITE = [
@@ -6385,6 +6491,7 @@ SUITE = [
     ("v04_from_code", v04_from_code),
     ("v04_cache", v04_cache),
     ("v04_clang_examples", v04_clang_examples),
+    ("v04_http", v04_http),
 ]
 
 
