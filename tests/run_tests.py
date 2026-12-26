@@ -6408,6 +6408,49 @@ def v04_http():
         srv.shutdown()
 
 
+def v04_wasm():
+    """v0.4: build --wasm (wasm32-wasi). Los ejemplos sin `use io` dan bajo Node exactamente la misma salida y el mismo código que
+    el binario nativo; una recursión sin fin es un trap (70) y no escribe nada raro; `use io`, --sanitize y run --wasm se rechazan."""
+    import shutil as _sh
+    tmp = tempfile.mkdtemp(prefix="tenaxo-wasm-")
+    hello = os.path.join(ROOT, "ejemplos", "hola.tnax")
+    probe = run(["build", hello, "--wasm", "-o", os.path.join(tmp, "h.wasm")])
+    if probe.returncode == 69 or not _sh.which("node"):
+        print("  (v04_wasm omitido: falta clang con wasm32-wasi/wasi-libc o node)")
+        return
+    runner = os.path.join(ROOT, "tools", "run-wasm.mjs")
+    n = 0
+    for f, (stdin, out, code) in sorted(EXPECT.items()):
+        path = os.path.join(ROOT, "ejemplos", f)
+        if not os.path.exists(path) or "use io" in open(path, encoding="utf-8").read():
+            continue
+        w = os.path.join(tmp, f + ".wasm")
+        b = run(["build", path, "--wasm", "-o", w])
+        r = subprocess.run(["node", "--no-warnings", runner, w], input=stdin.encode(), capture_output=True, timeout=120)
+        nat = run(["run", path], stdin=stdin.encode())
+        check(f"v04/wasm/{f}", b.returncode == 0 and r.returncode == code and r.stdout.decode() == out and r.stderr == nat.stderr,
+              repr((b.returncode, r.returncode, r.stdout[-200:], r.stderr[-200:], nat.stderr[-200:])))
+        n += 1
+    rec = os.path.join(tmp, "rec.tnax")
+    open(rec, "w").write("fn f(n: Int) -> Int {\n    return f(n + 1) + 1\n}\n\nfn main() {\n    print(f(0))\n}\n")
+    b = run(["build", rec, "--wasm", "-o", os.path.join(tmp, "rec.wasm")])
+    r = subprocess.run(["node", "--no-warnings", runner, os.path.join(tmp, "rec.wasm")], capture_output=True, timeout=120)
+    check("v04/wasm: recursión sin fin = trap, código 70, sin salida", b.returncode == 0 and r.returncode == 70 and r.stdout == b"", repr((b, r)))
+    for args, why in ((["build", os.path.join(ROOT, "ejemplos", "io_eco.tnax"), "--wasm", "-o", os.path.join(tmp, "x.wasm")], "use io"),
+                      (["build", hello, "--wasm", "--sanitize", "-o", os.path.join(tmp, "y.wasm")], "--sanitize"),
+                      (["run", hello, "--wasm"], "run")):
+        r = run(args)
+        check(f"v04/wasm: {why} con --wasm es uso incorrecto (2)", r.returncode == 2, repr(r)[:300])
+    d = os.path.join(tmp, "def")
+    os.makedirs(d)
+    shutil.copy(hello, os.path.join(d, "hola.tnax"))
+    r = run(["build", os.path.join(d, "hola.tnax"), "--wasm"])
+    check("v04/wasm: sin -o, el binario es hola.wasm", r.returncode == 0 and os.path.exists(os.path.join(d, "hola.wasm")), repr(r))
+    r = run(["build", os.path.join(d, "hola.tnax"), "--wasm"])
+    check("v04/wasm: se puede volver a construir encima de un .wasm de Tenaxo", r.returncode == 0, repr(r))
+    print(f"v04_wasm: {n} ejemplos iguales en WebAssembly")
+
+
 # Orden de la batería completa. --list las muestra; --shard K/N ejecuta solo las secciones de índice ≡ K-1 (mód N)
 # (reparto para CI en paralelo: la unión de los N trozos es exactamente la batería completa, sin el fuzz final).
 SUITE = [
@@ -6492,6 +6535,7 @@ SUITE = [
     ("v04_cache", v04_cache),
     ("v04_clang_examples", v04_clang_examples),
     ("v04_http", v04_http),
+    ("v04_wasm", v04_wasm),
 ]
 
 

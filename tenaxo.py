@@ -12,7 +12,8 @@ Uso:
   tenaxo.py check|test DIR/lib/m.tnax --root DIR   el archivo es un módulo del proyecto DIR: sus `import` se buscan desde DIR
 Opciones: --sanitize (ASan+UBSan, para pruebas), --mem-limit=MB (16..1024, por defecto 1024; solo run, build y test),
           --debug (con run, build y test: muestra la salida de gcc si falla el C generado y los avisos de gcc que no son error), --json (todos los subcomandos),
-          --fast (run, build y test: compila sin optimizar, para ir más rápido mientras se desarrolla)
+          --fast (run, build y test: compila sin optimizar, para ir más rápido mientras se desarrolla),
+          --wasm (build: WebAssembly WASI con clang, p. ej. node, wasmtime o el navegador; sin `use io` todavía)
 Entorno: TENAXO_CC=gcc|clang (compilador de C; gcc por defecto), TENAXO_NO_CACHE=1 (no usar la caché de binarios de ~/.cache/tenaxo)
 Códigos de salida: 0 bien; 1 error de compilación o test fallido; 2 uso incorrecto; 3 fallo interno de Tenaxo; 69 falta algo en el equipo (K903: gcc,
           carpeta temporal); 70 error de ejecución; 74 no se pudo escribir la salida; 75 programa muerto por una señal; 128+N señal N a tenaxo.py. SPEC §6.
@@ -4786,9 +4787,11 @@ PRELUDE = r"""/* Generado por Tenaxo """ + VERSION + r""" */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <signal.h>
 #include <unistd.h>
+#ifndef __wasi__
+#include <signal.h>
 #include <sys/resource.h>
+#endif
 typedef __int128 kdec;
 struct kobj;
 typedef struct ktbuf ktbuf;
@@ -4891,6 +4894,7 @@ static void k_dec(kobj *o) {
 static void k_out_free(void);
 static char *k_stack_top;
 static size_t k_stack_size;
+#ifndef __wasi__
 static void k_segv(int sig, siginfo_t *si, void *ctx) {
     (void)sig; (void)ctx;
     char *a = (char *)si->si_addr;
@@ -4902,6 +4906,7 @@ static void k_segv(int sig, siginfo_t *si, void *ctx) {
     static const char m2[] = "tenaxo: error: fallo de memoria inesperado (bug de Tenaxo, por favor repórtalo)\n";
     k_write_all(2, m2, sizeof m2 - 1); _exit(71);
 }
+#endif
 #ifdef __SANITIZE_ADDRESS__
 /* m3 (arreglo 4): con --sanitize la pila desbordada la detecta ASan (informe «stack-overflow»); se termina con
    el mismo mensaje y código 70 que el binario normal. Cualquier otro error de ASan sigue saliendo con código 1. */
@@ -4922,6 +4927,13 @@ static void k_init(void) {
 #endif
     k_seed0 = k_mix64((uint64_t)(uintptr_t)&here ^ ((uint64_t)(uintptr_t)&k_init << 13));
     k_seed1 = k_mix64(k_seed0 ^ (uint64_t)(uintptr_t)&k_seed0);
+#ifdef __wasi__
+    /* v0.4 (--wasm): sin señales ni límites del sistema. La pila va al principio de la memoria (--stack-first): un
+       desbordamiento sale de la memoria y la máquina WebAssembly lo detiene (trap), nunca pisa datos. */
+    k_stack_size = 0;
+    atexit(k_out_free);
+    k_tty = isatty(1) != 0;
+#else
     struct rlimit rl;
     const size_t cap = (size_t)256 << 20;     /* la pila nunca puede crecer sin límite */
     if (getrlimit(RLIMIT_STACK, &rl) != 0) { rl.rlim_cur = 8 << 20; rl.rlim_max = RLIM_INFINITY; }
@@ -4939,6 +4951,7 @@ static void k_init(void) {
     /* red de seguridad del sistema: el proceso no puede reservar mucho más que el límite de Tenaxo */
     struct rlimit dl = { TENAXO_MEM_LIMIT + ((size_t)256 << 20), TENAXO_MEM_LIMIT + ((size_t)256 << 20) };
     setrlimit(RLIMIT_DATA, &dl);
+#endif
 #endif
 }
 
@@ -7496,6 +7509,15 @@ def find_gcc():
     return gcc
 
 
+def find_clang_wasm():
+    import shutil
+    c = shutil.which("clang", path=_safe_path_var())
+    if c is None:
+        raise EnvProblem("--wasm necesita clang con el destino wasm32-wasi y wasi-libc (p. ej. apt install clang lld wasi-libc "
+                         "libclang-rt-dev-wasm32)")
+    return c
+
+
 # (v0.4) Caché de binarios: la clave es el C generado + las opciones + el compilador de C (ruta, tamaño, fecha) + este tenaxo.py.
 # Un acierto copia el binario ya compilado y no llama a gcc. Solo se guardan compilaciones correctas. La carpeta es privada
 # ($XDG_CACHE_HOME/tenaxo o ~/.cache/tenaxo, 0700, del usuario); si no lo es o falla cualquier cosa, se compila como siempre.
@@ -7622,20 +7644,33 @@ GCC_ENV_ERRORS = [
     ("cannot execute", "la instalación de gcc está incompleta (¿falta binutils?)"),
     ("cannot find 'ld'", "la instalación de gcc está incompleta (¿falta binutils?)"),
     ("cannot find -l", "falta una biblioteca de gcc (con --sanitize: libasan y libubsan)"),
+    ("wasm32-wasi/stdio.h", "falta wasi-libc para --wasm (p. ej. apt install wasi-libc)"),
+    ("'stdio.h' file not found", "faltan las cabeceras de C del destino (con --wasm: apt install wasi-libc)"),
+    ("unable to find library -lc", "falta wasi-libc para --wasm (p. ej. apt install wasi-libc)"),
+    ("libclang_rt.builtins-wasm32", "faltan los builtins de clang para wasm32 (p. ej. apt install libclang-rt-dev-wasm32)"),
+    ("unable to execute command", "falta el enlazador wasm-ld para --wasm (p. ej. apt install lld)"),
     ("cannot find crt", "faltan los archivos de desarrollo de la libc (p. ej. apt install libc6-dev)"),
     ("cannot find Scrt", "faltan los archivos de desarrollo de la libc (p. ej. apt install libc6-dev)"),
     (".h: No such file or directory", "faltan las cabeceras de la libc (p. ej. apt install libc6-dev)"),
 ]
 
 
-def build_c(csrc, d, sanitize=False, mem_mb=None, fast=False):
+# (v0.4) --wasm: WebAssembly WASI (wasm32-wasi) con clang y wasi-libc. Sin endurecimiento de ELF (no aplica); la pila va
+# primero en la memoria: un desbordamiento es un trap de la máquina, nunca escribe sobre los datos.
+WASM_FLAGS = ["--target=wasm32-wasi", "-Wno-unknown-warning-option", "-Wno-unknown-attributes", "-Wl,--stack-first",
+              "-Wl,-z,stack-size=8388608"]
+
+
+def build_c(csrc, d, sanitize=False, mem_mb=None, fast=False, wasm=False):
     """Compila `csrc` en la carpeta temporal privada `d`: prog.c -> prog. Ninguna ruta del usuario llega a gcc: su carpeta actual es `d`
     y sus argumentos son fijos (opciones de CFLAGS, `prog.c`, `prog`). Lanza EnvProblem si el fallo es del equipo."""
-    gcc = find_gcc()
+    gcc = find_gcc() if not wasm else find_clang_wasm()
     flags = list(CFLAGS)
     if not STRICT_C:
         flags += ["-Wno-error=" + w for w in FLOW_WARNINGS]
-    if cc_name() == "clang":
+    if wasm:
+        flags = [f for f in flags if not f.startswith(("-fstack-", "-U_FORTIFY", "-D_FORTIFY", "-fPIE", "-pie", "-Wl,-z,relro"))] + WASM_FLAGS
+    elif cc_name() == "clang":
         # el C generado trae pragmas con avisos y atributos (noipa) que solo gcc conoce: para clang no significan nada
         flags += ["-Wno-unknown-warning-option", "-Wno-unknown-attributes"]
     if fast:
@@ -7719,7 +7754,7 @@ def looks_built(path):
         if fd is None:
             return False
         try:
-            return os.read(fd, 4) == b"\x7fELF"
+            return os.read(fd, 4) in (b"\x7fELF", b"\0asm")      # ELF o WebAssembly (--wasm)
         finally:
             os.close(fd)
     except OSError:
@@ -8347,7 +8382,7 @@ def main(argv):
             return 2
     # (m5) nada desconocido se ignora: una errata como --alow=write no puede dar un programa «sin permisos» en silencio
     for f in flag_list:
-        if not (f in ("--json", "--sanitize", "--debug", "--fast") or f.startswith("--mem-limit=")
+        if not (f in ("--json", "--sanitize", "--debug", "--fast") or f.startswith("--mem-limit=") or (cmd == "build" and f == "--wasm")
                 or (cmd == "fmt" and f in ("--check", "--write")) or (cmd == "test" and f.startswith("--filter="))):
             print(f"tenaxo: opción desconocida '{safe_path(f[:60])}'", file=sys.stderr)
             return 2
@@ -8400,6 +8435,9 @@ def main(argv):
     as_json = "--json" in flags
     mem = [f.split("=", 1)[1] for f in flags if f.startswith("--mem-limit=")]
     # (m7) la forma se mira antes que el valor: int() de miles de cifras es un error de Python
+    if "--wasm" in flags and "--sanitize" in flags:
+        print("tenaxo: --wasm y --sanitize no se combinan (ASan no existe en WebAssembly)", file=sys.stderr)
+        return 2
     if mem and not (re.fullmatch(r"0*[0-9]{1,4}", mem[0], re.A) and 16 <= int(mem[0][-4:]) <= 1024):
         print("tenaxo: --mem-limit=MB debe estar entre 16 y 1024", file=sys.stderr)
         return 2
@@ -8413,7 +8451,7 @@ def main(argv):
                 return 2
             out = args[i + 1]
         else:
-            out = os.path.splitext(path)[0]
+            out = os.path.splitext(path)[0] + (".wasm" if "--wasm" in flags else "")
         bad = out_path_problem(out, path, default=not given)
         if bad:
             print(f"tenaxo: no se puede escribir el binario en {safe_path(out)}: {bad}", file=sys.stderr)
@@ -8464,6 +8502,9 @@ def main(argv):
               "`use io` no reciben capacidades ni argumentos)", file=sys.stderr)
         return 2
     try:
+        if "--wasm" in flags and "\n#define K_FILES " in csrc:
+            print("tenaxo: --wasm todavía no admite programas con `use io` (sí print y read_line)", file=sys.stderr)
+            return 2
         return build_and_go(cmd, path, csrc, out, flags, allows, prog_args, int(mem[0][-4:]) if mem else None, as_json)
     except EnvProblem as e:
         report_fault("K903", f"K903: {e}", path, as_json)
@@ -8503,7 +8544,7 @@ def build_and_go(cmd, path, csrc, out, flags, allows, prog_args, mem_mb, as_json
     try:
         if cmd != "build" and os.statvfs(d).f_flag & getattr(os, "ST_NOEXEC", 0):
             raise cannot_exec(PermissionError(), binary)       # se sabe antes de compilar
-        r = build_c(csrc, d, sanitize=sanitize, mem_mb=mem_mb, fast="--fast" in flags)
+        r = build_c(csrc, d, sanitize=sanitize, mem_mb=mem_mb, fast="--fast" in flags, wasm="--wasm" in flags)
         if r.returncode:
             limit_hit = ("out of memory", "virtual memory", "Killed signal", "terminated program", "CPU time limit",
                          "cannot allocate memory", "Cannot allocate memory", "memory exhausted")
