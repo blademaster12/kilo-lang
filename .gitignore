@@ -8,3 +8,4 @@ __pycache__/
 /ejemplos/finanzas/*
 !/ejemplos/finanzas/*.tnax
 .*.tmp
+_backups/

@@ -11,7 +11,9 @@ Uso:
   tenaxo.py test  archivo.tnax [--allow CAP]... [--filter=TEXTO]   ejecuta los `test fn` (un proceso por test)
   tenaxo.py check|test DIR/lib/m.tnax --root DIR   el archivo es un módulo del proyecto DIR: sus `import` se buscan desde DIR
 Opciones: --sanitize (ASan+UBSan, para pruebas), --mem-limit=MB (16..1024, por defecto 1024; solo run, build y test),
-          --debug (con run, build y test: muestra la salida de gcc si falla el C generado y los avisos de gcc que no son error), --json (todos los subcomandos)
+          --debug (con run, build y test: muestra la salida de gcc si falla el C generado y los avisos de gcc que no son error), --json (todos los subcomandos),
+          --fast (run, build y test: compila sin optimizar, para ir más rápido mientras se desarrolla)
+Entorno: TENAXO_CC=gcc|clang (compilador de C; gcc por defecto), TENAXO_NO_CACHE=1 (no usar la caché de binarios de ~/.cache/tenaxo)
 Códigos de salida: 0 bien; 1 error de compilación o test fallido; 2 uso incorrecto; 3 fallo interno de Tenaxo; 69 falta algo en el equipo (K903: gcc,
           carpeta temporal); 70 error de ejecución; 74 no se pudo escribir la salida; 75 programa muerto por una señal; 128+N señal N a tenaxo.py. SPEC §6.
 """
@@ -7298,13 +7300,138 @@ def _c_env():
     return {"PATH": _safe_path_var(), "LC_ALL": "C", "LANG": "C", "TMPDIR": ".", "PWD": "/proc/self/cwd"}
 
 
+C_COMPILERS = ("gcc", "clang")    # TENAXO_CC solo elige entre estos NOMBRES (se buscan en el PATH absoluto): nunca una ruta
+
+
+def cc_name():
+    """(v0.4) Compilador de C: TENAXO_CC=gcc (por defecto) o clang. Otro valor es un problema del equipo (K903), no se ignora."""
+    name = os.environ.get("TENAXO_CC") or "gcc"
+    if name not in C_COMPILERS:
+        raise EnvProblem(f"TENAXO_CC={name[:40]!r} no es válido: usa gcc o clang (un nombre, no una ruta)")
+    return name
+
+
 def find_gcc():
     import shutil
-    gcc = shutil.which("gcc", path=_safe_path_var())
+    name = cc_name()
+    gcc = shutil.which(name, path=_safe_path_var())
     if gcc is None:
-        raise EnvProblem("no se encuentra gcc: Tenaxo lo necesita para compilar; instálalo (p. ej. apt install gcc) o añade su carpeta "
-                         "(ruta absoluta) a PATH")
+        raise EnvProblem(f"no se encuentra {name}: Tenaxo lo necesita para compilar; instálalo (p. ej. apt install {name}) o añade su "
+                         "carpeta (ruta absoluta) a PATH")
     return gcc
+
+
+# (v0.4) Caché de binarios: la clave es el C generado + las opciones + el compilador de C (ruta, tamaño, fecha) + este tenaxo.py.
+# Un acierto copia el binario ya compilado y no llama a gcc. Solo se guardan compilaciones correctas. La carpeta es privada
+# ($XDG_CACHE_HOME/tenaxo o ~/.cache/tenaxo, 0700, del usuario); si no lo es o falla cualquier cosa, se compila como siempre.
+# TENAXO_NO_CACHE=1 la desactiva.
+CACHE_FORMAT = "1"
+CACHE_MAX_ENTRIES = 256
+_SELF_DIGEST = []
+
+
+def _cache_dir():
+    if os.environ.get("TENAXO_NO_CACHE"):
+        return None
+    base = os.environ.get("XDG_CACHE_HOME") or ""
+    if not os.path.isabs(base):
+        home = os.environ.get("HOME") or ""      # sin HOME ni XDG_CACHE_HOME (entorno mínimo, servicios): sin caché
+        if not os.path.isabs(home):
+            return None
+        base = os.path.join(home, ".cache")
+    import stat
+    d = os.path.join(base, "tenaxo")
+    try:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        st = os.lstat(d)
+    except OSError:
+        return None
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077:
+        return None              # enlace, de otro usuario o abierta a otros: no se usa
+    return d
+
+
+def _cache_key(cc, flags, csrc):
+    import hashlib
+    if not _SELF_DIGEST:
+        with open(__file__, "rb") as fh:
+            _SELF_DIGEST.append(hashlib.sha256(fh.read()).hexdigest())
+    st = os.stat(os.path.realpath(cc))
+    h = hashlib.sha256()
+    for part in (CACHE_FORMAT, _SELF_DIGEST[0], os.path.realpath(cc), str(st.st_size), str(st.st_mtime_ns), "\0".join(flags)):
+        h.update(part.encode("utf-8", "surrogateescape") + b"\0\1")
+    h.update(csrc.encode("utf-8", "surrogateescape"))
+    return h.hexdigest()
+
+
+def _cache_get(cdir, key, dest):
+    """Copia la entrada `key` a `dest` (0700). True si había una entrada válida: archivo regular, del usuario, no escribible por otros."""
+    import stat
+    try:
+        fd = os.open(os.path.join(cdir, key), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return False
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o022 or st.st_size == 0:
+            return False
+        out = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o700)
+        try:
+            while True:
+                b = os.read(fd, 1 << 20)
+                if not b:
+                    break
+                os.write(out, b)
+        finally:
+            os.close(out)
+        try:
+            os.utime(fd)
+        except OSError:
+            pass
+        return True
+    except OSError:
+        try:
+            os.unlink(dest)
+        except OSError:
+            pass
+        return False
+    finally:
+        os.close(fd)
+
+
+def _cache_put(cdir, key, src):
+    import tempfile
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".w.", dir=cdir)
+        try:
+            with open(src, "rb") as fh, os.fdopen(fd, "wb") as out:
+                fd = None
+                while True:
+                    b = fh.read(1 << 20)
+                    if not b:
+                        break
+                    out.write(b)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, os.path.join(cdir, key))
+        finally:
+            if fd is not None:
+                os.close(fd)
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        names = [n for n in os.listdir(cdir) if len(n) == 64]
+        if len(names) > CACHE_MAX_ENTRIES:
+            def age(n):
+                try:
+                    return os.lstat(os.path.join(cdir, n)).st_mtime_ns
+                except OSError:
+                    return 0
+            for n in sorted(names, key=age)[:len(names) - CACHE_MAX_ENTRIES]:
+                try:
+                    os.unlink(os.path.join(cdir, n))
+                except OSError:
+                    pass
+    except OSError:
+        pass
 
 
 # Fallos de gcc que son del equipo, no del C generado: (texto en su salida, explicación)
@@ -7324,13 +7451,20 @@ GCC_ENV_ERRORS = [
 ]
 
 
-def build_c(csrc, d, sanitize=False, mem_mb=None):
+def build_c(csrc, d, sanitize=False, mem_mb=None, fast=False):
     """Compila `csrc` en la carpeta temporal privada `d`: prog.c -> prog. Ninguna ruta del usuario llega a gcc: su carpeta actual es `d`
     y sus argumentos son fijos (opciones de CFLAGS, `prog.c`, `prog`). Lanza EnvProblem si el fallo es del equipo."""
     gcc = find_gcc()
     flags = list(CFLAGS)
     if not STRICT_C:
         flags += ["-Wno-error=" + w for w in FLOW_WARNINGS]
+    if cc_name() == "clang":
+        # el C generado trae pragmas con avisos y atributos (noipa) que solo gcc conoce: para clang no significan nada
+        flags += ["-Wno-unknown-warning-option", "-Wno-unknown-attributes"]
+    if fast:
+        # (v0.4) --fast: sin optimizar (compila antes). _FORTIFY_SOURCE necesita optimización: se quita; el resto del
+        # endurecimiento (protector de pila, PIE, relro) y todas las comprobaciones de Tenaxo siguen igual.
+        flags = [f for f in flags if f not in ("-O2", "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3")] + ["-O0"]
     if csrc.count("\n") > BIG_C_LINES:
         flags = [f if f != "-O2" else "-O1" for f in flags]   # funciones enormes: optimización más ligera
     if mem_mb:
@@ -7340,6 +7474,15 @@ def build_c(csrc, d, sanitize=False, mem_mb=None):
             "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-DTENAXO_NO_SIGNALS",
             "-DTENAXO_CHECK_LEAKS"]
     mem, cpu, wall = gcc_limits(sanitize)
+    cdir = _cache_dir()
+    key = None
+    if cdir:
+        try:
+            key = _cache_key(gcc, flags, csrc)
+        except OSError:
+            cdir = None
+    if cdir and _cache_get(cdir, key, os.path.join(d, "prog")):
+        return subprocess.CompletedProcess([], 0, "", "")
 
     def limits():
         import resource
@@ -7365,6 +7508,8 @@ def build_c(csrc, d, sanitize=False, mem_mb=None):
             kill_child(p)           # también en el plazo o con una señal: todo el grupo (gcc, cc1, as, ld)
         err = err.decode("utf-8", "replace")
         if not p.returncode:
+            if cdir and not err.strip():        # con avisos (--debug los muestra) no se guarda: se ven en cada compilación
+                _cache_put(cdir, key, os.path.join(d, "prog"))
             return subprocess.CompletedProcess([], 0, "", err)
         # un gcc antiguo puede no conocer un aviso de FLOW_WARNINGS (-Wno-error=X da «no option -WX»): se quita y se repite
         plain = err.replace("\u2018", "'").replace("\u2019", "'")
@@ -8025,7 +8170,7 @@ def main(argv):
             return 2
     # (m5) nada desconocido se ignora: una errata como --alow=write no puede dar un programa «sin permisos» en silencio
     for f in flag_list:
-        if not (f in ("--json", "--sanitize", "--debug") or f.startswith("--mem-limit=")
+        if not (f in ("--json", "--sanitize", "--debug", "--fast") or f.startswith("--mem-limit=")
                 or (cmd == "fmt" and f in ("--check", "--write")) or (cmd == "test" and f.startswith("--filter="))):
             print(f"tenaxo: opción desconocida '{safe_path(f[:60])}'", file=sys.stderr)
             return 2
@@ -8179,7 +8324,7 @@ def build_and_go(cmd, path, csrc, out, flags, allows, prog_args, mem_mb, as_json
     try:
         if cmd != "build" and os.statvfs(d).f_flag & getattr(os, "ST_NOEXEC", 0):
             raise cannot_exec(PermissionError(), binary)       # se sabe antes de compilar
-        r = build_c(csrc, d, sanitize=sanitize, mem_mb=mem_mb)
+        r = build_c(csrc, d, sanitize=sanitize, mem_mb=mem_mb, fast="--fast" in flags)
         if r.returncode:
             limit_hit = ("out of memory", "virtual memory", "Killed signal", "terminated program", "CPU time limit",
                          "cannot allocate memory", "Cannot allocate memory", "memory exhausted")

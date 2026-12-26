@@ -59,6 +59,8 @@ with open(os.path.join(_TMP_ROOT, _OWNER), "w") as _fh:
 atexit.register(shutil.rmtree, _TMP_ROOT, True)
 tempfile.tempdir = _TMP_ROOT
 os.environ["TMPDIR"] = _TMP_ROOT
+# (v0.4) la caché de binarios de los tenaxo.py de la batería va a su carpeta: nada fuera, y cada batería empieza vacía
+os.environ["XDG_CACHE_HOME"] = os.path.join(_TMP_ROOT, "cache")
 # SIGINT también: con nohup o en 2.º plano llega heredada como SIG_IGN, y tenaxo.py respeta esa herencia (no instala
 # su handler) → g1_signals vería morir a tenaxo.py sin limpieza. Con un handler aquí, los hijos (exec) la reciben como SIG_DFL.
 for _sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
