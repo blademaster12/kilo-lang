@@ -112,7 +112,7 @@ There are also structs, `Map[K, V]`, lambdas, modules (`import "util.tnax" as u`
 ## Good to know
 
 - **The compiler speaks Spanish.** Error messages, the specification and the code comments are in Spanish. Error codes are stable. Translating the messages is one of the most useful things you could contribute.
-- **Tested on Linux with glibc**: x86-64 with gcc 11, 12, 13, 14 and 16, and ARM64 with gcc 13. The full test battery has only run on x86-64 with gcc 16. musl, macOS and Windows are untested.
+- **Tested on Linux with glibc**: x86-64 with gcc 11, 12, 13, 14 and 16, and ARM64 with gcc 13. The full test battery runs in CI on x86-64 with gcc 16 (Kali rolling container); the core sections also run with clang. Deep *mutual* recursion with owned structs is only a C tail call with gcc 16 (see SPEC §5). musl, macOS and Windows are untested.
 - **Known limits** are listed in `SPEC.md`, section 5 («Límites»), including three kinds of valid generic programs that the compiler still rejects.
 - **Tenaxo was called Kilo** for its first hours in public. The language is the same; only the name, the file extension (`.tnax`) and the command changed.
 

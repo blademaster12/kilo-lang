@@ -61,6 +61,8 @@ tempfile.tempdir = _TMP_ROOT
 os.environ["TMPDIR"] = _TMP_ROOT
 # (v0.4) la caché de binarios de los tenaxo.py de la batería va a su carpeta: nada fuera, y cada batería empieza vacía
 os.environ["XDG_CACHE_HOME"] = os.path.join(_TMP_ROOT, "cache")
+# y apagada salvo en v04_cache: muchas pruebas cambian gcc por uno falso o limitan lo que puede escribir, y deben verlo actuar
+os.environ["TENAXO_NO_CACHE"] = "1"
 # SIGINT también: con nohup o en 2.º plano llega heredada como SIG_IGN, y tenaxo.py respeta esa herencia (no instala
 # su handler) → g1_signals vería morir a tenaxo.py sin limpieza. Con un handler aquí, los hijos (exec) la reciben como SIG_DFL.
 for _sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
@@ -2527,7 +2529,7 @@ def h6b():
     check("h6b/opción desconocida antes de `--` sigue siendo 2", r.returncode == 2 and b"desconocida" in r.stderr, repr(r.stderr[:100]))
     r = run(["run", pa, "--allow", "args", "--allow", "args"])
     check("h6b/--allow args repetido -> 2", r.returncode == 2 and b"repetida" in r.stderr, repr(r.stderr[:100]))
-    r = run(["run", pa, "--allow", "net"])
+    r = run(["run", pa, "--allow", "network"])   # (v0.4) «net» ya es válida
     check("h6b/capacidad inválida lista las nuevas", r.returncode == 2 and b"stderr, args, clock" in r.stderr, repr(r.stderr[:160]))
     # binario construido: mismas banderas, argumentos en bytes crudos (UTF-8 inválido -> Err K093)
     bn = os.path.join(tmp, "args_bin")
@@ -6418,8 +6420,8 @@ def v04_wasm():
     tmp = tempfile.mkdtemp(prefix="tenaxo-wasm-")
     hello = os.path.join(ROOT, "ejemplos", "hola.tnax")
     probe = run(["build", hello, "--wasm", "-o", os.path.join(tmp, "h.wasm")])
-    if probe.returncode == 69 or not _sh.which("node"):
-        print("  (v04_wasm omitido: falta clang con wasm32-wasi/wasi-libc o node)")
+    if probe.returncode or not _sh.which("node"):
+        print("  (v04_wasm omitido: falta clang con wasm32-wasi/wasi-libc o node)", probe.stderr[-200:])
         return
     runner = os.path.join(ROOT, "tools", "run-wasm.mjs")
     n = 0

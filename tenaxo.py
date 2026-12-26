@@ -7579,14 +7579,20 @@ def _cache_get(cdir, key, dest):
         if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o022 or st.st_size == 0:
             return False
         out = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o700)
+        n = 0
         try:
             while True:
                 b = os.read(fd, 1 << 20)
                 if not b:
                     break
-                os.write(out, b)
+                while b:            # write() puede escribir menos (p. ej. ulimit -f): se sigue o falla con EFBIG
+                    w = os.write(out, b)
+                    b = b[w:]
+                    n += w
         finally:
             os.close(out)
+        if n != st.st_size:         # copia incompleta: nunca se ejecuta un binario a medias
+            raise OSError("copia incompleta")
         try:
             os.utime(fd)
         except OSError:
