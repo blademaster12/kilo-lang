@@ -5,7 +5,7 @@
 3) errores de compilación: cada archivo tests/errores/KXXX_*.tnax debe dar ese código
 4) errores en ejecución: tests/runtime/*.tnax con stderr y código esperados
 5) fuzzing del compilador: nunca traza interna, nunca C inválido
-Uso: python3 tests/run_tests.py [--fuzz N]
+Uso: python3 tests/run_tests.py [--fuzz N] [--shard K/N] [--skip a,b] [--only a,b] [--list]
 """
 import atexit, json, os, random, shutil, signal, subprocess, sys, tempfile, time
 
@@ -59,7 +59,9 @@ with open(os.path.join(_TMP_ROOT, _OWNER), "w") as _fh:
 atexit.register(shutil.rmtree, _TMP_ROOT, True)
 tempfile.tempdir = _TMP_ROOT
 os.environ["TMPDIR"] = _TMP_ROOT
-for _sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+# SIGINT también: con nohup o en 2.º plano llega heredada como SIG_IGN, y tenaxo.py respeta esa herencia (no instala
+# su handler) → g1_signals vería morir a tenaxo.py sin limpieza. Con un handler aquí, los hijos (exec) la reciben como SIG_DFL.
+for _sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
     signal.signal(_sig, lambda n, _f: sys.exit(128 + n))
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -687,7 +689,10 @@ def v03_fix4():
 
 
 def fuzz(n):
-    rnd = random.Random(1234)
+    # TENAXO_FUZZ_SEED: semilla distinta (fuzz nocturno en CI); sin ella, 1234 como siempre (resultado reproducible)
+    _seed = int(os.environ.get("TENAXO_FUZZ_SEED") or 1234)
+    print(f"fuzz: semilla {_seed}")
+    rnd = random.Random(_seed)
     seeds = [open(os.path.join(ROOT, "ejemplos", f), "rb").read() for f in sorted(os.listdir(os.path.join(ROOT, "ejemplos")))
              if os.path.isfile(os.path.join(ROOT, "ejemplos", f))]
     junk = [b"{", b"}", b"(", b")", b"[", b"]", b"\n", b"let ", b"var ", b"match ", b"None", b"Some(", b"\"", b"\\",
@@ -6031,87 +6036,114 @@ def g2_doc():
         check(f"g2/o2/SPEC «{frase[:40]}…»", frase in spec, "no está en SPEC.md")
 
 
+# Orden de la batería completa. --list las muestra; --shard K/N ejecuta solo las secciones de índice ≡ K-1 (mód N)
+# (reparto para CI en paralelo: la unión de los N trozos es exactamente la batería completa, sin el fuzz final).
+SUITE = [
+    ("examples", examples),
+    ("compile_errors", compile_errors),
+    ("runtime_errors", runtime_errors),
+    ("special", special),
+    ("dec_fuzz", dec_fuzz),
+    ("v03_fuzz", v03_fuzz),
+    ("v03_fix1", v03_fix1),
+    ("cycle_fuzz_23", lambda: cycle_fuzz(60, 23)),
+    ("cycle_fuzz_24", lambda: cycle_fuzz(60, 24)),
+    ("cycle_fuzz_25", lambda: cycle_fuzz(60, 25)),
+    ("performance", performance),
+    ("mover_fuzz", mover_fuzz),
+    ("v03_fix3", v03_fix3),
+    ("v03_fix4", v03_fix4),
+    ("h5_fuzz", h5_fuzz),
+    ("v02_diff", v02_diff),
+    ("v02_gen_diff", v02_gen_diff),
+    ("h6_files", h6_files),
+    ("h6_cli", h6_cli),
+    ("h6_traversal_fuzz", h6_traversal_fuzz),
+    ("h56_fuzz", h56_fuzz),
+    ("h5_cmp_fuzz", h5_cmp_fuzz),
+    ("h56_fix1", h56_fix1),
+    ("h56_fix2", h56_fix2),
+    ("h56_fix3", h56_fix3),
+    ("h56_fix4", h56_fix4),
+    ("h5b_text", h5b_text),
+    ("h5b_fuzz", h5b_fuzz),
+    ("h6b", h6b),
+    ("h56_r5", h56_r5),
+    ("h56_r6", h56_r6),
+    ("h7_modules", h7_modules),
+    ("h7_minor", h7_minor),
+    ("h7_path_fuzz", h7_path_fuzz),
+    ("h7_fuzz", h7_fuzz),
+    ("h7_fix1", h7_fix1),
+    ("h7_reformat_fuzz", h7_reformat_fuzz),
+    ("h7_hostile_names_fuzz", h7_hostile_names_fuzz),
+    ("h8_minor", h8_minor),
+    ("h8_fmt", h8_fmt),
+    ("h8_test", h8_test),
+    ("h8_suggest", h8_suggest),
+    ("h8_fmt_fuzz", h8_fmt_fuzz),
+    ("h8_reflow_fuzz", h8_reflow_fuzz),
+    ("h8_fmt_runtime", h8_fmt_runtime),
+    ("h8_fix1", h8_fix1),
+    ("h8_fix2", h8_fix2),
+    ("g1_const", g1_const),
+    ("g1_pure", g1_pure),
+    ("g1_names", g1_names),
+    ("g1_dos", g1_dos),
+    ("g1_gcc_input", g1_gcc_input),
+    ("g1_build_out", g1_build_out),
+    ("g1_env", g1_env),
+    ("g1_signals", g1_signals),
+    ("g1_text", g1_text),
+    ("g1_spec", g1_spec),
+    ("g2_prop", g2_prop),
+    ("g2_tail", g2_tail),
+    ("g2_types", g2_types),
+    ("g2_build", g2_build),
+    ("g2_fmt_race", g2_fmt_race),
+    ("g2_usage", g2_usage),
+    ("g2_start_signals", g2_start_signals),
+    ("g2_doc", g2_doc),
+    ("g3_state", g3_state),
+    ("g3_fail_safe", g3_fail_safe),
+    ("p1_fortify", p1_fortify),
+    ("g3_fmt", g3_fmt),
+    ("g3_tools", g3_tools),
+    ("g3_doc", g3_doc),
+    ("g4_names", g4_names),
+    ("g4_root", g4_root),
+    ("g5_generic", g5_generic),
+    ("g5_front", g5_front),
+    ("g5_cli", g5_cli),
+]
+
+
 if __name__ == "__main__":
+    if "--list" in sys.argv:
+        print("\n".join(n for n, _ in SUITE))
+        sys.exit(0)
     if "--only" in sys.argv:       # solo las funciones nombradas (coma): python3 tests/run_tests.py --only h5b_text,h6b
+        _named = dict(SUITE)
         for _nm in sys.argv[sys.argv.index("--only") + 1].split(","):
-            globals()[_nm]()
+            (_named.get(_nm) or globals()[_nm])()
+        if "--fuzz" in sys.argv:
+            fuzz(int(sys.argv[sys.argv.index("--fuzz") + 1]))
         print(f"tests: {ok} OK, {bad} fallos")
         sys.exit(1 if bad else 0)
-    examples()
-    compile_errors()
-    runtime_errors()
-    special()
-    dec_fuzz()
-    v03_fuzz()
-    v03_fix1()
-    for _seed in (23, 24, 25):
-        cycle_fuzz(60, _seed)
-    performance()
-    mover_fuzz()
-    v03_fix3()
-    v03_fix4()
-    h5_fuzz()
-    v02_diff()
-    v02_gen_diff()
-    h6_files()
-    h6_cli()
-    h6_traversal_fuzz()
-    h56_fuzz()
-    h5_cmp_fuzz()
-    h56_fix1()
-    h56_fix2()
-    h56_fix3()
-    h56_fix4()
-    h5b_text()
-    h5b_fuzz()
-    h6b()
-    h56_r5()
-    h56_r6()
-    h7_modules()
-    h7_minor()
-    h7_path_fuzz()
-    h7_fuzz()
-    h7_fix1()
-    h7_reformat_fuzz()
-    h7_hostile_names_fuzz()
-    h8_minor()
-    h8_fmt()
-    h8_test()
-    h8_suggest()
-    h8_fmt_fuzz()
-    h8_reflow_fuzz()
-    h8_fmt_runtime()
-    h8_fix1()
-    h8_fix2()
-    g1_const()
-    g1_pure()
-    g1_names()
-    g1_dos()
-    g1_gcc_input()
-    g1_build_out()
-    g1_env()
-    g1_signals()
-    g1_text()
-    g1_spec()
-    g2_prop()
-    g2_tail()
-    g2_types()
-    g2_build()
-    g2_fmt_race()
-    g2_usage()
-    g2_start_signals()
-    g2_doc()
-    g3_state()
-    g3_fail_safe()
-    p1_fortify()
-    g3_fmt()
-    g3_tools()
-    g3_doc()
-    g4_names()
-    g4_root()
-    g5_generic()
-    g5_front()
-    g5_cli()
+    _sel = SUITE
+    if "--shard" in sys.argv:
+        _k, _n = map(int, sys.argv[sys.argv.index("--shard") + 1].split("/"))
+        if not (_n >= 1 and 1 <= _k <= _n):
+            sys.exit("--shard K/N con 1 <= K <= N")
+        _sel = SUITE[_k - 1::_n]
+    if "--skip" in sys.argv:       # p. ej. en CI: v02_diff,v02_gen_diff necesitan _backups/ (no está en el repo público)
+        _skip = set(sys.argv[sys.argv.index("--skip") + 1].split(","))
+        _unknown = _skip - {n for n, _ in SUITE}
+        if _unknown:
+            sys.exit(f"--skip: secciones desconocidas: {sorted(_unknown)}")
+        _sel = [(n, f) for n, f in _sel if n not in _skip]
+    for _nm, _fn in _sel:
+        _fn()
     n = int(sys.argv[sys.argv.index("--fuzz") + 1]) if "--fuzz" in sys.argv else 0
     if n:
         fuzz(n)

@@ -1,0 +1,28 @@
+name: Full battery
+# Batería completa repartida en trozos que corren a la vez (tests/run_tests.py --shard K/N).
+# La unión de los trozos es la batería entera salvo v02_diff y v02_gen_diff, que necesitan _backups/ (no está en el repo).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: full-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  shard:
+    name: shard ${{ matrix.shard }}/6
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Toolchain
+        run: gcc --version; python3 --version
+      - name: Battery shard
+        run: python3 -u tests/run_tests.py --shard ${{ matrix.shard }}/6 --skip v02_diff,v02_gen_diff
