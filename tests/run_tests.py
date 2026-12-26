@@ -952,7 +952,7 @@ def h6_cli():
     r = run(["run", io_p, "--allow=write"])
     check("h6/--allow=write", r.returncode == 0 and r.stdout == b"eco\n", repr(r.stdout))
     for name, args, want_msg in [
-            ("capacidad inválida", ["--allow", "net"], b"capacidad no v"),
+            ("capacidad inválida", ["--allow", "network"], b"capacidad no v"),   # (v0.4) «net» ya es válida
             ("falta valor", ["--allow"], b"necesita un valor"),
             ("dir vacío", ["--allow", "read:"], b"capacidad no v"),
             ("dos dirs", ["--allow", "read:/tmp", "--allow", "read:/var"], b"solo se admite un directorio"),
