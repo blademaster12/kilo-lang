@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    name: ${{ matrix.os }}, gcc ${{ matrix.gcc }}
+    name: ${{ matrix.os }}, ${{ matrix.cc || 'gcc' }} ${{ matrix.gcc }}
     strategy:
       fail-fast: false
       matrix:
@@ -20,7 +20,10 @@ jobs:
           - { os: ubuntu-24.04, gcc: 13 }
           - { os: ubuntu-24.04, gcc: 14 }
           - { os: ubuntu-24.04-arm, gcc: 13 }
+          - { os: ubuntu-24.04, gcc: 14, cc: clang }
     runs-on: ${{ matrix.os }}
+    env:
+      TENAXO_CC: ${{ matrix.cc || 'gcc' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -28,6 +31,7 @@ jobs:
         run: |
           sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-${{ matrix.gcc }} 100
           sudo update-alternatives --set gcc /usr/bin/gcc-${{ matrix.gcc }}
+          if [ "$TENAXO_CC" = clang ]; then sudo apt-get install -y clang >/dev/null; clang --version; fi
           gcc --version; python3 --version; uname -a
       - name: Quick check
         run: ./test.sh

@@ -4907,6 +4907,12 @@ static void k_segv(int sig, siginfo_t *si, void *ctx) {
     k_write_all(2, m2, sizeof m2 - 1); _exit(71);
 }
 #endif
+/* (v0.4) clang no define __SANITIZE_ADDRESS__ con -fsanitize=address: lo dice con __has_feature */
+#if !defined(__SANITIZE_ADDRESS__) && defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define __SANITIZE_ADDRESS__ 1
+#endif
+#endif
 #ifdef __SANITIZE_ADDRESS__
 /* m3 (arreglo 4): con --sanitize la pila desbordada la detecta ASan (informe «stack-overflow»); se termina con
    el mismo mensaje y código 70 que el binario normal. Cualquier otro error de ASan sigue saliendo con código 1. */
@@ -7648,7 +7654,7 @@ GCC_ENV_ERRORS = [
     ("'stdio.h' file not found", "faltan las cabeceras de C del destino (con --wasm: apt install wasi-libc)"),
     ("unable to find library -lc", "falta wasi-libc para --wasm (p. ej. apt install wasi-libc)"),
     ("libclang_rt.builtins-wasm32", "faltan los builtins de clang para wasm32 (p. ej. apt install libclang-rt-dev-wasm32)"),
-    ("unable to execute command", "falta el enlazador wasm-ld para --wasm (p. ej. apt install lld)"),
+    ("Executable \"wasm-ld\"", "falta el enlazador wasm-ld para --wasm (p. ej. apt install lld)"),
     ("cannot find crt", "faltan los archivos de desarrollo de la libc (p. ej. apt install libc6-dev)"),
     ("cannot find Scrt", "faltan los archivos de desarrollo de la libc (p. ej. apt install libc6-dev)"),
     (".h: No such file or directory", "faltan las cabeceras de la libc (p. ej. apt install libc6-dev)"),
@@ -8547,7 +8553,8 @@ def build_and_go(cmd, path, csrc, out, flags, allows, prog_args, mem_mb, as_json
         r = build_c(csrc, d, sanitize=sanitize, mem_mb=mem_mb, fast="--fast" in flags, wasm="--wasm" in flags)
         if r.returncode:
             limit_hit = ("out of memory", "virtual memory", "Killed signal", "terminated program", "CPU time limit",
-                         "cannot allocate memory", "Cannot allocate memory", "memory exhausted")
+                         "cannot allocate memory", "Cannot allocate memory", "memory exhausted",
+                         "unable to execute command: Killed")   # (v0.4) clang: su cc1 muerto por RLIMIT_CPU/AS
             if r.returncode == 124 or r.returncode < 0 or any(m in r.stderr for m in limit_hit):
                 gm, gc, gw = gcc_limits(sanitize)
                 report(TenaxoError("K902", "programa demasiado grande para compilar dentro de los límites de gcc "

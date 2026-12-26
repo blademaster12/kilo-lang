@@ -219,7 +219,9 @@ def special():
                "sigaltstack", "getrlimit", "setrlimit", "__stack_chk_fail", "__libc_start_main", "stdout", "stdin",
                "_ITM_deregisterTMCloneTable", "_ITM_registerTMCloneTable", "__gmon_start__", "__udivti3", "__umodti3",
                "__divti3", "__modti3", "__muloti4", "abort", "__fprintf_chk", "fprintf", "stderr", "isatty", "strcmp", "strncmp",
-               "memmem"}      # H5b: find/split/replace (memmem de glibc, tiempo lineal)
+               "memmem",
+               # (v0.4) clang: las mismas funciones con otro nombre (vsnprintf reforzado, memcmp(..)==0 -> bcmp)
+               "vsnprintf", "__vsnprintf_chk", "bcmp"}      # H5b: find/split/replace (memmem de glibc, tiempo lineal)
     if os.uname().machine != "x86_64":
         allowed |= {"__stack_chk_guard"}        # el canario de la pila: en x86-64 vive en el TLS; en ARM64 es una variable de glibc
     for f in [x for x in sorted(os.listdir(ej)) if os.path.isfile(os.path.join(ej, x))] + ["finanzas/main.tnax"]:
@@ -235,7 +237,8 @@ def special():
         syms = subprocess.run(["nm", "-D", "--undefined-only", out], capture_output=True, text=True).stdout.split()
         names = {s.split("@")[0] for s in syms if s not in ("U", "w", "v")}
         extra = sorted(names - allowed - ({"open", "openat", "close", "read", "fstat", "ftruncate", "memchr", "strchr",
-                                           "__errno_location", "__read_chk",
+                                           "__errno_location", "__read_chk", "__open_2", "__openat_2",   # (v0.4) open/openat reforzados (clang)
+                                          
                                            # (r4) write_file: archivo nuevo + renameat; statfs comprueba que /proc es procfs
                                            # (r5) fstatfs sobre /proc abierto con O_PATH (m3), getrandom para el nombre temporal (m4),
                                            # fchown para devolver el grupo del archivo sustituido (m1)
