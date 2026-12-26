@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tenaxo — a small language that compiles to C</title>
+<meta name="description" content="Tenaxo: a small, statically typed language that compiles to native binaries through C, with exact decimals, explicit errors and no ambient authority. Try the examples in your browser.">
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --fg:#e6e8ee; --dim:#9aa3b2; --acc:#f2b84b; --ok:#7bd88f; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color:var(--acc); }
+  header, main, footer { max-width:1080px; margin:0 auto; padding:0 20px; }
+  header { padding-top:56px; }
+  h1 { font-size:44px; margin:0; letter-spacing:-.5px; }
+  h1 span { color:var(--acc); }
+  .tag { color:var(--dim); font-style:italic; margin:4px 0 18px; }
+  .lead { font-size:19px; max-width:760px; }
+  .warn { border-left:3px solid var(--acc); background:var(--panel); padding:10px 14px; color:var(--dim); font-size:14px; max-width:760px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:14px; margin:28px 0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card b { display:block; margin-bottom:4px; }
+  .card { color:var(--dim); font-size:14px; } .card b { color:var(--fg); font-size:15px; }
+  h2 { margin-top:44px; }
+  .play { display:grid; grid-template-columns: 1.3fr 1fr; gap:14px; }
+  @media (max-width: 820px) { .play { grid-template-columns: 1fr; } h1 { font-size:34px; } }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  select, button, textarea { font:inherit; color:var(--fg); background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  select { padding:8px 10px; }
+  button { padding:8px 18px; background:var(--acc); color:#1a1300; border:0; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  pre, textarea { font:13.5px/1.5 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; }
+  pre.src { margin:0; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; overflow:auto; max-height:520px; }
+  textarea { width:100%; height:64px; padding:8px; resize:vertical; }
+  pre.out { margin:0; min-height:180px; background:#0a0c10; border:1px solid var(--line); border-radius:10px; padding:14px; white-space:pre-wrap; overflow:auto; max-height:420px; }
+  .err { color:var(--bad); } .code { font-size:13px; color:var(--dim); margin-top:6px; } .code b.ok { color:var(--ok); } .code b.bad { color:var(--bad); }
+  .k { color:#c792ea; } .t { color:#82aaff; } .s { color:#c3e88d; } .c { color:#697098; font-style:italic; } .n { color:#f78c6c; }
+  code.inl { background:var(--panel); padding:1px 6px; border-radius:5px; }
+  pre.sh { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow:auto; }
+  footer { color:var(--dim); font-size:14px; padding:40px 20px 60px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ten<span>axo</span></h1>
+  <p class="tag">From Latin <b>tenax</b>: holding fast.</p>
+  <p class="lead">A small, statically typed language that compiles to native binaries through C — with exact decimals, explicit errors and no ambient authority.</p>
+  <p><a href="https://github.com/blademaster12/tenaxo">GitHub</a> · <a href="https://github.com/blademaster12/tenaxo/blob/main/SPEC.md">Spec</a> · <a href="https://github.com/blademaster12/tenaxo/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a></p>
+  <p class="warn">Experimental. Linux only for native builds. Built with AI agents and tested adversarially by other AI agents; no human security expert has audited it.</p>
+</header>
+<main>
+  <div class="grid">
+    <div class="card"><b>Compiles to C</b>One Python file, no LLVM. gcc or clang turns the C into a hardened native binary.</div>
+    <div class="card"><b>Exact decimals</b><code class="inl">Dec</code> is fixed-point: <code class="inl">0.1 + 0.2 == 0.3</code>. Overflow is an error, never a wrap.</div>
+    <div class="card"><b>Errors are values</b><code class="inl">Maybe</code>, <code class="inl">Result</code>, <code class="inl">?</code> and exhaustive <code class="inl">match</code>. No exceptions, no null.</div>
+    <div class="card"><b>No ambient authority</b>A program touches files, the network or the clock only with <code class="inl">--allow</code>.</div>
+  </div>
+
+  <h2>Try it in your browser</h2>
+  <p style="color:var(--dim)">These examples were compiled with <code class="inl">tenaxo.py build --wasm</code> and run here as WebAssembly. To edit and compile your own code, install Tenaxo (below).</p>
+  <div class="play">
+    <div>
+      <div class="bar"><select id="pick" aria-label="Example"></select><button id="run">Run ▶</button></div>
+      <pre class="src" id="src"></pre>
+    </div>
+    <div>
+      <label for="stdin" style="font-size:14px;color:var(--dim)">stdin</label>
+      <textarea id="stdin" spellcheck="false"></textarea>
+      <div style="font-size:14px;color:var(--dim);margin:8px 0 4px">output</div>
+      <pre class="out" id="out" aria-live="polite"></pre>
+      <div class="code" id="code"></div>
+    </div>
+  </div>
+
+  <h2>Install</h2>
+  <p>You need Linux, Python 3 and gcc (or clang).</p>
+  <pre class="sh">git clone https://github.com/blademaster12/tenaxo
+cd tenaxo
+python3 tenaxo.py run ejemplos/hola.tnax
+python3 tenaxo.py build ejemplos/fibonacci.tnax -o fib &amp;&amp; ./fib
+python3 tenaxo.py build ejemplos/hola.tnax --wasm      # WebAssembly</pre>
+  <p>Editor support: VS Code extension in <code class="inl">editors/textmate</code> (colours, live errors, formatting). Packages: <code class="inl">tools/tnpkg.py</code>.</p>
+</main>
+<footer>MIT licence · <a href="https://github.com/blademaster12/tenaxo">github.com/blademaster12/tenaxo</a></footer>
+<script type="module">
+import { runWasm } from "./wasi.js";
+const EXAMPLES = /*EXAMPLES*/[];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const KW = /\b(fn|pure|struct|enum|let|var|if|else|while|for|in|return|match|test|use|import|pub|and|or|not|true|false)\b/;
+const TY = /\b(Int|Dec|Bool|Text|List|Maybe|Result|Map|Some|None|Ok|Err)\b/;
+function highlight(src) {
+  return src.split("\n").map((line) => {
+    let out = "", rest = line;
+    const re = /(\/\/.*$)|("(?:\\.|[^"\\])*")|(\b\d[\d_]*(?:\.\d+)?\b)|(\b[A-Za-z_]\w*\b)|([\s\S])/g;
+    let m;
+    while ((m = re.exec(rest))) {
+      if (m[1]) out += `<span class="c">${esc(m[1])}</span>`;
+      else if (m[2]) out += `<span class="s">${esc(m[2])}</span>`;
+      else if (m[3]) out += `<span class="n">${m[3]}</span>`;
+      else if (m[4]) out += KW.test(m[4]) && m[4].match(KW)[0] === m[4] ? `<span class="k">${m[4]}</span>`
+                          : TY.test(m[4]) && m[4].match(TY)[0] === m[4] ? `<span class="t">${m[4]}</span>` : m[4];
+      else out += esc(m[5]);
+    }
+    return out;
+  }).join("\n");
+}
+for (const [i, e] of EXAMPLES.entries()) $("pick").add(new Option(e.name, i));
+function show() {
+  const e = EXAMPLES[$("pick").value];
+  $("src").innerHTML = highlight(e.source); $("stdin").value = e.stdin; $("out").textContent = ""; $("code").textContent = "";
+}
+$("pick").onchange = show;
+$("run").onclick = async () => {
+  const e = EXAMPLES[$("pick").value];
+  $("run").disabled = true; $("out").textContent = ""; $("code").textContent = "";
+  const out = $("out");
+  const add = (t, cls) => { const s = document.createElement("span"); if (cls) s.className = cls; s.textContent = t; out.append(s); };
+  try {
+    const bytes = await (await fetch(e.wasm)).arrayBuffer();
+    const t0 = performance.now();
+    const code = await runWasm(bytes, { stdin: $("stdin").value, onOut: (t) => add(t), onErr: (t) => add(t, "err") });
+    $("code").innerHTML = `exit code <b class="${code ? "bad" : "ok"}">${code}</b> · ${(performance.now() - t0).toFixed(1)} ms`;
+  } catch (err) { add(String(err), "err"); }
+  $("run").disabled = false;
+};
+if (EXAMPLES.length) show();
+</script>
+</body>
+</html>
