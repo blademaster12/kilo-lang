@@ -5,7 +5,7 @@
 3) errores de compilación: cada archivo tests/errores/KXXX_*.tnax debe dar ese código
 4) errores en ejecución: tests/runtime/*.tnax con stderr y código esperados
 5) fuzzing del compilador: nunca traza interna, nunca C inválido
-Uso: python3 tests/run_tests.py [--fuzz N]
+Uso: python3 tests/run_tests.py [--fuzz N] [--shard K/N] [--skip a,b] [--only a,b] [--list]
 """
 import atexit, json, os, random, shutil, signal, subprocess, sys, tempfile, time
 
@@ -59,7 +59,13 @@ with open(os.path.join(_TMP_ROOT, _OWNER), "w") as _fh:
 atexit.register(shutil.rmtree, _TMP_ROOT, True)
 tempfile.tempdir = _TMP_ROOT
 os.environ["TMPDIR"] = _TMP_ROOT
-for _sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+# (v0.4) la caché de binarios de los tenaxo.py de la batería va a su carpeta: nada fuera, y cada batería empieza vacía
+os.environ["XDG_CACHE_HOME"] = os.path.join(_TMP_ROOT, "cache")
+# y apagada salvo en v04_cache: muchas pruebas cambian gcc por uno falso o limitan lo que puede escribir, y deben verlo actuar
+os.environ["TENAXO_NO_CACHE"] = "1"
+# SIGINT también: con nohup o en 2.º plano llega heredada como SIG_IGN, y tenaxo.py respeta esa herencia (no instala
+# su handler) → g1_signals vería morir a tenaxo.py sin limpieza. Con un handler aquí, los hijos (exec) la reciben como SIG_DFL.
+for _sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
     signal.signal(_sig, lambda n, _f: sys.exit(128 + n))
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -215,7 +221,9 @@ def special():
                "sigaltstack", "getrlimit", "setrlimit", "__stack_chk_fail", "__libc_start_main", "stdout", "stdin",
                "_ITM_deregisterTMCloneTable", "_ITM_registerTMCloneTable", "__gmon_start__", "__udivti3", "__umodti3",
                "__divti3", "__modti3", "__muloti4", "abort", "__fprintf_chk", "fprintf", "stderr", "isatty", "strcmp", "strncmp",
-               "memmem"}      # H5b: find/split/replace (memmem de glibc, tiempo lineal)
+               "memmem",
+               # (v0.4) clang: las mismas funciones con otro nombre (vsnprintf reforzado, memcmp(..)==0 -> bcmp)
+               "vsnprintf", "__vsnprintf_chk", "bcmp"}      # H5b: find/split/replace (memmem de glibc, tiempo lineal)
     if os.uname().machine != "x86_64":
         allowed |= {"__stack_chk_guard"}        # el canario de la pila: en x86-64 vive en el TLS; en ARM64 es una variable de glibc
     for f in [x for x in sorted(os.listdir(ej)) if os.path.isfile(os.path.join(ej, x))] + ["finanzas/main.tnax"]:
@@ -231,7 +239,8 @@ def special():
         syms = subprocess.run(["nm", "-D", "--undefined-only", out], capture_output=True, text=True).stdout.split()
         names = {s.split("@")[0] for s in syms if s not in ("U", "w", "v")}
         extra = sorted(names - allowed - ({"open", "openat", "close", "read", "fstat", "ftruncate", "memchr", "strchr",
-                                           "__errno_location", "__read_chk",
+                                           "__errno_location", "__read_chk", "__open_2", "__openat_2",   # (v0.4) open/openat reforzados (clang)
+                                          
                                            # (r4) write_file: archivo nuevo + renameat; statfs comprueba que /proc es procfs
                                            # (r5) fstatfs sobre /proc abierto con O_PATH (m3), getrandom para el nombre temporal (m4),
                                            # fchown para devolver el grupo del archivo sustituido (m1)
@@ -241,7 +250,7 @@ def special():
         check(f"sin autoridad ambiental {f}", not extra, f"importa {extra}")
     # 3) límite de CPU de gcc -> K902 (límite rebajado a 1 s solo para la prueba)
     big = os.path.join(tmp, "grande.tnax")
-    open(big, "w").write("fn main() {\n    var x = 1\n" + "".join(f"    x = x + {k} * x - x / 3\n" for k in range(3000))
+    open(big, "w").write("fn main() {\n    var x = 1\n" + "".join(f"    x = x + {k} * x - x / 3\n" for k in range(3000 if os.environ.get("TENAXO_CC", "gcc") == "gcc" else 9000))   # clang compila más deprisa: 3 veces más líneas
                          + "    print(x)\n}\n")
     env = dict(os.environ, TENAXO_TEST_GCC_CPU="1")
     r = subprocess.run(TENAXO + ["build", big, "-o", os.path.join(tmp, "g"), "--json"], capture_output=True, env=env,
@@ -687,7 +696,10 @@ def v03_fix4():
 
 
 def fuzz(n):
-    rnd = random.Random(1234)
+    # TENAXO_FUZZ_SEED: semilla distinta (fuzz nocturno en CI); sin ella, 1234 como siempre (resultado reproducible)
+    _seed = int(os.environ.get("TENAXO_FUZZ_SEED") or 1234)
+    print(f"fuzz: semilla {_seed}")
+    rnd = random.Random(_seed)
     seeds = [open(os.path.join(ROOT, "ejemplos", f), "rb").read() for f in sorted(os.listdir(os.path.join(ROOT, "ejemplos")))
              if os.path.isfile(os.path.join(ROOT, "ejemplos", f))]
     junk = [b"{", b"}", b"(", b")", b"[", b"]", b"\n", b"let ", b"var ", b"match ", b"None", b"Some(", b"\"", b"\\",
@@ -942,7 +954,7 @@ def h6_cli():
     r = run(["run", io_p, "--allow=write"])
     check("h6/--allow=write", r.returncode == 0 and r.stdout == b"eco\n", repr(r.stdout))
     for name, args, want_msg in [
-            ("capacidad inválida", ["--allow", "net"], b"capacidad no v"),
+            ("capacidad inválida", ["--allow", "network"], b"capacidad no v"),   # (v0.4) «net» ya es válida
             ("falta valor", ["--allow"], b"necesita un valor"),
             ("dir vacío", ["--allow", "read:"], b"capacidad no v"),
             ("dos dirs", ["--allow", "read:/tmp", "--allow", "read:/var"], b"solo se admite un directorio"),
@@ -2517,7 +2529,7 @@ def h6b():
     check("h6b/opción desconocida antes de `--` sigue siendo 2", r.returncode == 2 and b"desconocida" in r.stderr, repr(r.stderr[:100]))
     r = run(["run", pa, "--allow", "args", "--allow", "args"])
     check("h6b/--allow args repetido -> 2", r.returncode == 2 and b"repetida" in r.stderr, repr(r.stderr[:100]))
-    r = run(["run", pa, "--allow", "net"])
+    r = run(["run", pa, "--allow", "network"])   # (v0.4) «net» ya es válida
     check("h6b/capacidad inválida lista las nuevas", r.returncode == 2 and b"stderr, args, clock" in r.stderr, repr(r.stderr[:160]))
     # binario construido: mismas banderas, argumentos en bytes crudos (UTF-8 inválido -> Err K093)
     bn = os.path.join(tmp, "args_bin")
@@ -6031,87 +6043,578 @@ def g2_doc():
         check(f"g2/o2/SPEC «{frase[:40]}…»", frase in spec, "no está en SPEC.md")
 
 
+# ---------------------------------------------------------------- v0.4
+_V04_JSON_MAIN = """import "lib/json.tnax"
+
+fn main() {
+    var r = read_line()
+    while true {
+        match r {
+            Some(l) => {
+                match json.parse(l) {
+                    Ok(j) => {
+                        print("OK " + json.stringify(j))
+                    }
+                    Err(e) => {
+                        print("ERR " + e)
+                    }
+                }
+            }
+            None => {
+                return
+            }
+        }
+        r = read_line()
+    }
+}
+"""
+
+
+def _v04_json_project(tmp):
+    os.makedirs(os.path.join(tmp, "lib"))
+    shutil.copy(os.path.join(ROOT, "std", "json.tnax"), os.path.join(tmp, "lib", "json.tnax"))
+    with open(os.path.join(tmp, "main.tnax"), "w") as fh:
+        fh.write(_V04_JSON_MAIN)
+    return os.path.join(tmp, "main.tnax")
+
+
+def _py_json_verdict(doc):
+    """Lo que debe decir std/json.tnax: la lista ordenada de pares (para comparar el orden de las claves) o None si no es JSON
+    estricto (RFC 8259): NaN/Infinity, claves repetidas y sustitutos sueltos se rechazan."""
+    def pairs(ps):
+        ks = [k for k, _ in ps]
+        if len(set(ks)) != len(ks):
+            raise ValueError("dup")
+        return ("obj", ps)
+
+    def bad_const(_):
+        raise ValueError("const")
+    try:
+        v = json.loads(doc, object_pairs_hook=pairs, parse_constant=bad_const)
+    except (ValueError, RecursionError):
+        return None
+
+    def surrogate(x):            # sin recursión: hay documentos de 511 niveles
+        todo = [x]
+        while todo:
+            y = todo.pop()
+            if isinstance(y, str) and any(0xD800 <= ord(c) <= 0xDFFF for c in y):
+                return True
+            if isinstance(y, list):
+                todo.extend(y)
+            elif isinstance(y, tuple):
+                todo.extend(k for k, _ in y[1])
+                todo.extend(w for _, w in y[1])
+        return False
+    return None if surrogate(v) else v
+
+
+def v04_json(n=400, seed=404):
+    """v0.4: std/json.tnax (escrito en Tenaxo) contra el json de Python. (1) documentos canónicos aleatorios: stringify(parse(x)) ==
+    x byte a byte; (2) mutaciones: se acepta exactamente lo que acepta Python en modo estricto y, si se acepta, el resultado
+    significa lo mismo (mismos valores, mismo orden de claves); (3) casos a mano, también con --sanitize."""
+    rnd = random.Random(seed)
+    tmp = tempfile.mkdtemp(prefix="tenaxo-json-")
+    main = _v04_json_project(tmp)
+    exe = os.path.join(tmp, "j")
+    b = run(["build", main, "-o", exe])
+    check("v04/json: el módulo compila", b.returncode == 0, b.stderr.decode()[:300])
+    if b.returncode:
+        return
+    pieces = ["a", "é", "€", "𝄞", " ", "\"", "\\", "\n", "\t", "\x01", "\x1f", "/", "\u2028", "ab c"]
+
+    def gen(d):
+        k = rnd.randrange(8 if d < 4 else 5)
+        if k == 0:
+            return None
+        if k == 1:
+            return rnd.choice([True, False])
+        if k == 2:
+            return rnd.choice([0, -1, 7, 2**63, -(2**70), 123456789])
+        if k == 3:
+            return rnd.choice([0.5, -2.25, 1e-07, 3.0e21, 0.1])
+        if k == 4:
+            return "".join(rnd.choice(pieces) for _ in range(rnd.randrange(5)))
+        if k == 5:
+            return [gen(d + 1) for _ in range(rnd.randrange(4))]
+        return {"".join(rnd.choice(pieces) for _ in range(rnd.randrange(1, 4))) + str(i): gen(d + 1) for i in range(rnd.randrange(4))}
+    canon = [json.dumps(gen(0), ensure_ascii=False, separators=(",", ":")) for _ in range(n)]
+    junk = ["{", "}", "[", "]", ",", ":", "\"", "\\", "\\u", "\\ud800", "\\udc00", "0", "-", ".", "e", "+", "01", "tru", "nul",
+            " ", "\t", "\r", "\x00", "é", "NaN", "Infinity", "1e", "\\x", "\"a\":1", "\x7f"]
+    muts = []
+    for c in canon:
+        m = c
+        for _ in range(rnd.randrange(1, 4)):
+            i = rnd.randrange(len(m) + 1)
+            op = rnd.randrange(3)
+            if op == 0:
+                m = m[:i] + rnd.choice(junk) + m[i:]
+            elif op == 1 and m:
+                m = m[:i] + m[i + 1:]
+            else:
+                m = m[:i] + rnd.choice(junk) + m[i + 1:]
+        muts.append(m)
+    hand = ["  {\"a\" : [1 , 2] }\t\r ", "\"\\ud834\\udd1e\"", "\"\\uD834\\uDD1E\"", "{\"a\":1,\"a\":1}", "[]", "{}", "\"\"", "-0", "0e0",
+            "1E+2", "[1,]", "{,}", "\"\\/\"", "\"\\u0000\"", "[" * 511 + "]" * 511, "[" * 512 + "]" * 512, "", " ", "nulll", "\"\x7f\""]
+    docs = canon + muts + hand
+    r = subprocess.run([exe], input="\n".join(docs).encode() + b"\n", capture_output=True, timeout=120)
+    out = r.stdout.decode("utf-8", "replace").split("\n")[:-1]
+    check("v04/json: una línea por documento", r.returncode == 0 and len(out) == len(docs), (r.returncode, len(out), len(docs), r.stderr[:200]))
+    if len(out) != len(docs):
+        return
+    bad_canon = [(d, o) for d, o in zip(canon, out) if o != "OK " + d]
+    check(f"v04/json: {len(canon)} documentos canónicos vuelven igual byte a byte", not bad_canon, repr(bad_canon[:3]))
+    wrong = []
+    acc = 0
+    for d, o in zip(muts + hand, out[len(canon):]):
+        want = _py_json_verdict(d) if ("\x7f" not in d or d.startswith("\"")) else _py_json_verdict(d)
+        if want is None:
+            if not o.startswith("ERR JSON: "):
+                wrong.append(("debía rechazarse", d, o))
+        else:
+            acc += 1
+            got = _py_json_verdict(o[3:]) if o.startswith("OK ") else None
+            if got is None or got != want:
+                wrong.append(("debía aceptarse igual", d, o))
+    check(f"v04/json: {len(muts) + len(hand)} mutaciones y casos a mano: aceptación y significado como Python estricto ({acc} aceptados)",
+          not wrong, repr(wrong[:3]))
+    hs = subprocess.run([*TENAXO, "run", main, "--sanitize"], input="\n".join(hand + canon[:40]).encode() + b"\n", capture_output=True, timeout=300)
+    check("v04/json: --sanitize sin fallos ni fugas", hs.returncode == 0 and hs.stdout.decode().split("\n")[:-1] == out[len(canon) + len(muts):] + out[:40]
+          and not hs.stderr, repr((hs.returncode, hs.stderr[-300:])))
+    print(f"v04_json: {len(canon)} canónicos, {len(muts)} mutaciones ({acc} aceptados en total), {len(hand)} a mano")
+    fm = run(["fmt", os.path.join(ROOT, "std", "json.tnax"), "--check"])
+    check("v04/json: std/json.tnax está en formato canónico", fm.returncode == 0, fm.stdout[:200])
+
+
+def v04_from_code():
+    """v0.4: from_code(cp) -> Maybe[Text] contra chr() de Python en todos los bordes (y valores al azar), normal y --sanitize."""
+    rnd = random.Random(77)
+    cps = [-(2**63), -1, 0, 1, 0x7F, 0x80, 0x7FF, 0x800, 0xD7FF, 0xD800, 0xDBFF, 0xDC00, 0xDFFF, 0xE000, 0xFFFF, 0x10000, 0x10FFFF,
+           0x110000, 2**63 - 1] + [rnd.randrange(0, 0x110000) for _ in range(150)]
+    body = "\n".join(f"    p({c})" if c >= 0 else f"    p(-{-c})" for c in cps)
+    prog = ("fn p(c: Int) {\n    match from_code(c) {\n        Some(t) => {\n            print(\"S\", bytes(t), char_len(t, 0))\n"
+            "        }\n        None => {\n            print(\"N\")\n        }\n    }\n}\n\nfn main() {\n" + body + "\n}\n")
+    tmp = tempfile.mkdtemp(prefix="tenaxo-fc-")
+    f = os.path.join(tmp, "fc.tnax")
+    open(f, "w").write(prog)
+    want = []
+    for c in cps:
+        if 0 <= c <= 0x10FFFF and not (0xD800 <= c <= 0xDFFF):
+            bs = list(chr(c).encode())
+            want.append(f"S [{', '.join(map(str, bs))}] Some({len(bs)})")
+        else:
+            want.append("N")
+    for extra in ([], ["--sanitize"]):
+        r = run(["run", f, *extra], timeout=300)
+        got = r.stdout.decode().split("\n")[:-1]
+        check(f"v04/from_code {' '.join(extra) or 'normal'}: {len(cps)} puntos de código como chr()", r.returncode == 0 and got == want and not r.stderr,
+              repr((r.returncode, r.stderr[:200], [(c, g, w) for c, g, w in zip(cps, got, want) if g != w][:3])))
+    for src, code in (("fn main() {\n    print(from_code(\"a\"))\n}\n", "K042"), ("fn main() {\n    print(from_code(1, 2))\n}\n", "K041"),
+                      ("fn main() {\n    let from_code = 1\n    print(from_code)\n}\n", "K023"),
+                      ("pure fn f() -> Maybe[Text] {\n    return from_code(65)\n}\n\nfn main() {\n    print(f())\n}\n", "OK")):
+        open(f, "w").write(src)
+        r = run(["check", f, "--json"])
+        got = json.loads(r.stdout or b"{}")
+        check(f"v04/from_code {code}: {src.splitlines()[1].strip()[:40]}", (got.get("ok") is True) if code == "OK" else got.get("code") == code, repr(got))
+
+
+def v04_cache():
+    """v0.4: caché de binarios. Un acierto da la misma salida y no llama a gcc; cambiar el programa, las opciones o el compilador
+    cambia la clave; la carpeta debe ser privada; TENAXO_NO_CACHE y la falta de HOME la apagan; nunca hace fallar una compilación."""
+    tmp = tempfile.mkdtemp(prefix="tenaxo-cache-")
+    cache = os.path.join(tmp, "xdg")
+    fake = os.path.join(tmp, "bin")
+    os.makedirs(fake)
+    import shutil as _sh
+    real = _sh.which("gcc")
+    count = os.path.join(tmp, "count")
+    with open(os.path.join(fake, "gcc"), "w") as fh:
+        fh.write(f"#!/bin/sh\necho x >> {count}\nexec {real} \"$@\"\n")
+    os.chmod(os.path.join(fake, "gcc"), 0o755)
+    env = dict(os.environ, XDG_CACHE_HOME=cache, PATH=fake + os.pathsep + os.environ.get("PATH", ""))
+    env.pop("TENAXO_NO_CACHE", None)
+    f = os.path.join(tmp, "p.tnax")
+    open(f, "w").write("fn main() {\n    print(\"uno\")\n}\n")
+
+    def go(*a, e=None):
+        return subprocess.run([*TENAXO, *a], capture_output=True, env=e or env, timeout=120)
+
+    def calls():
+        return open(count).read().count("x") if os.path.exists(count) else 0
+    r1, n1 = go("run", f), calls()
+    r2, n2 = go("run", f), calls()
+    check("v04/cache: el segundo run no llama a gcc y da lo mismo", r1.stdout == r2.stdout == b"uno\n" and n1 == 1 and n2 == 1, (r1, r2, n1, n2))
+    d = os.path.join(cache, "tenaxo")
+    st = os.lstat(d)
+    check("v04/cache: carpeta 0700", (st.st_mode & 0o777) == 0o700, oct(st.st_mode))
+    go("run", f, "--fast")
+    check("v04/cache: otra opción (--fast) es otra entrada", calls() == 2, calls())
+    open(f, "w").write("fn main() {\n    print(\"dos\")\n}\n")
+    r3 = go("run", f)
+    check("v04/cache: otro programa es otra entrada", r3.stdout == b"dos\n" and calls() == 3, (r3, calls()))
+    r4 = go("run", f, e=dict(env, TENAXO_NO_CACHE="1"))
+    check("v04/cache: TENAXO_NO_CACHE=1 compila siempre", r4.stdout == b"dos\n" and calls() == 4, calls())
+    e5 = {k: v for k, v in env.items() if k not in ("HOME", "XDG_CACHE_HOME")}
+    go("run", f, e=e5); go("run", f, e=e5)
+    check("v04/cache: sin HOME ni XDG_CACHE_HOME no hay caché", calls() == 6, calls())
+    os.chmod(d, 0o755)
+    go("run", f); go("run", f)
+    check("v04/cache: carpeta abierta a otros: no se usa", calls() == 8, calls())
+    os.chmod(d, 0o700)
+    for n in os.listdir(d):
+        p = os.path.join(d, n)
+        os.chmod(p, 0o666)
+    r6 = go("run", f)
+    check("v04/cache: una entrada escribible por otros no se usa (se compila y se rehace)", r6.stdout == b"dos\n" and calls() == 9, calls())
+    for n in os.listdir(d):
+        p = os.path.join(d, n)
+        os.unlink(p)
+        os.symlink("/bin/true", p)
+    r7 = go("run", f)
+    check("v04/cache: una entrada que es un enlace no se sigue", r7.stdout == b"dos\n" and calls() == 10, (r7, calls()))
+    b1 = go("build", f, "-o", os.path.join(tmp, "out1"))
+    o1 = subprocess.run([os.path.join(tmp, "out1")], capture_output=True)
+    check("v04/cache: build desde la caché da un binario que funciona", b1.returncode == 0 and o1.stdout == b"dos\n" and calls() == 10, (b1, o1, calls()))
+    os.chmod(d, 0o500)
+    for n in os.listdir(d):
+        pass
+    _sh.rmtree(d, True) if os.geteuid() != 0 else None
+    open(f, "w").write("fn main() {\n    print(\"tres\")\n}\n")
+    r8 = go("run", f)
+    check("v04/cache: carpeta sin permiso de escritura: compila igual", r8.returncode == 0 and r8.stdout == b"tres\n", r8)
+    os.chmod(d, 0o700) if os.path.isdir(d) else None
+    bad = go("run", f, e=dict(env, TENAXO_CC="/bin/sh"))
+    check("v04/TENAXO_CC: una ruta no se acepta (K903, 69)", bad.returncode == 69 and b"TENAXO_CC" in bad.stderr, bad)
+    bad = go("run", f, e=dict(env, TENAXO_CC="tcc"))
+    check("v04/TENAXO_CC: un nombre fuera de la lista no se acepta", bad.returncode == 69, bad)
+    if _sh.which("clang"):
+        cl = go("run", f, e=dict(env, TENAXO_CC="clang"))
+        check("v04/TENAXO_CC=clang compila y ejecuta", cl.returncode == 0 and cl.stdout == b"tres\n", cl)
+
+
+def v04_clang_examples():
+    """v0.4: con TENAXO_CC=clang, los ejemplos dan exactamente la salida y el código esperados (si hay clang)."""
+    import shutil as _sh
+    if not _sh.which("clang"):
+        print("  (v04_clang_examples omitido: no hay clang)")
+        return
+    env = dict(os.environ, TENAXO_CC="clang")
+    for f, (stdin, out, code) in sorted(EXPECT.items()):
+        path = os.path.join(ROOT, "ejemplos", f)
+        if not os.path.exists(path) or "use io" in open(path, encoding="utf-8").read():
+            continue            # (los de `use io` necesitan --allow: los cubre examples() con gcc)
+        r = subprocess.run([*TENAXO, "run", path], input=stdin.encode(), capture_output=True, env=env, timeout=120)
+        check(f"v04/clang/{f}", r.returncode == code and r.stdout.decode() == out, repr((r.returncode, r.stdout[-200:], r.stderr[-200:])))
+
+
+def v04_http():
+    """v0.4: http_get/http_post (libcurl) contra un servidor local: Ok solo con 2xx, el host debe estar en --allow net:HOST (el
+    mismo análisis de la URL para comprobar y conectar: userinfo y fragmentos no engañan), sin redirecciones, límites de tamaño,
+    UTF-8, cabeceras sin saltos de línea, y --sanitize sin fugas. Se omite si no hay cabeceras de libcurl."""
+    import http.server, threading
+    probe = tempfile.mkdtemp(prefix="tenaxo-http-")
+    pc = os.path.join(probe, "c.c")
+    open(pc, "w").write("#include <curl/curl.h>\nint main(void) { return curl_version() == 0; }\n")
+    if subprocess.run(["gcc", pc, "-o", os.path.join(probe, "c"), "-lcurl"], capture_output=True).returncode:
+        print("  (v04_http omitido: no hay libcurl para compilar)")
+        return
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def reply(self, code, body, extra=()):
+            self.send_response(code)
+            for k, v in extra:
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/ok":
+                self.reply(200, "hola €".encode())
+            elif self.path == "/vacio":
+                self.reply(204, b"")
+            elif self.path == "/redir":
+                self.reply(302, b"", [("Location", "http://127.0.0.1:1/ok")])
+            elif self.path == "/grande":
+                self.reply(200, b"a" * ((16 << 20) + 1))
+            elif self.path == "/bytes":
+                self.reply(200, b"\xff\xfe")
+            else:
+                self.reply(404, b"no")
+
+        def do_POST(self):
+            d = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self.reply(201, (self.headers.get("Content-Type", "-") + "|").encode() + d)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{port}"
+    cases = [("get", f"{base}/ok", "OK hola €"), ("get", f"{base}/vacio", "OK "), ("get", f"{base}/nada", "ERR K097: HTTP 404"),
+             ("get", f"{base}/redir", "ERR K097: HTTP 302"), ("get", f"{base}/grande", "ERR K097: respuesta demasiado grande (máx. 16 MiB)"),
+             ("get", f"{base}/bytes", "ERR K093: la respuesta no es UTF-8 válido"),
+             ("get", f"http://localhost:{port}/ok", "ERR K097: capacidad denegada para el host localhost"),
+             ("get", f"http://127.0.0.1@evil.example:{port}/ok", "ERR K097: capacidad denegada para el host evil.example"),
+             ("get", f"http://evil.example:{port}/ok#@127.0.0.1", "ERR K097: capacidad denegada para el host evil.example"),
+             ("get", f"ftp://127.0.0.1:{port}/ok", "ERR K097: solo se admiten URLs http:// y https://"),
+             ("get", "file:///etc/passwd", "ERR K097: URL no válida"), ("get", "", "ERR K097: URL o tipo de contenido no válidos"),
+             ("get", "http://127.0.0.1:1/ok", None),
+             ("post", f"{base}/echo", "OK application/json|{\"a\": 1}"),
+             ("post_crlf", f"{base}/echo", "ERR K097: URL o tipo de contenido no válidos")]
+    calls = []
+    for i, (kind, url, _) in enumerate(cases):
+        u = json.dumps(url)
+        if kind == "get":
+            e = f"http_get(ctx, {u})"
+        elif kind == "post":
+            e = f"http_post(ctx, {u}, \"{{\\\"a\\\": 1}}\", \"application/json\")"
+        else:
+            e = f"http_post(ctx, {u}, \"x\", \"text/plain\\r\\nX-Evil: 1\")"
+        calls.append(f"    show(ctx, {e})")
+    prog = ("use io\n\nfn show(ctx: Ctx, r: Result[Text]) {\n    var line = \"\"\n    match r {\n        Ok(t) => {\n            line = \"OK \" + t\n"
+            "        }\n        Err(e) => {\n            line = \"ERR \" + e\n        }\n    }\n    match write_line(ctx, line) {\n        Ok(_) => {\n"
+            "        }\n        Err(_) => {\n        }\n    }\n}\n\nfn main(ctx: Ctx) {\n" + "\n".join(calls) + "\n}\n")
+    f = os.path.join(probe, "h.tnax")
+    open(f, "w").write(prog)
+    try:
+        for extra in ([], ["--sanitize"]):
+            r = run(["run", f, "--allow", "write", "--allow", "net:127.0.0.1", *extra], timeout=300)
+            got = r.stdout.decode("utf-8", "replace").split("\n")[:-1]
+            ok_all = r.returncode == 0 and len(got) == len(cases) and not r.stderr
+            diffs = [(c[1], g, c[2]) for c, g in zip(cases, got) if (g != c[2] if c[2] is not None else not g.startswith("ERR K097: "))]
+            check(f"v04/http {' '.join(extra) or 'normal'}: {len(cases)} casos (Ok, códigos, host, esquema, límites, UTF-8, cabeceras)",
+                  ok_all and not diffs, repr((r.returncode, r.stderr[-300:], diffs[:4], len(got))))
+        r = run(["run", f, "--allow", "write"])
+        got = r.stdout.decode().split("\n")[:-1]
+        check("v04/http sin --allow net: todo es K090", r.returncode == 0 and len(got) == len(cases) and all(g.startswith("ERR K090: ") for g in got), got[:3])
+        r = run(["run", f, "--allow", "write", "--allow", "net"])
+        got = r.stdout.decode().split("\n")[:-1]
+        check("v04/http --allow net (cualquier host): localhost también vale", len(got) == len(cases) and got[6] == "OK hola €", got[6:7])
+        for bad in ("net:", "net:a b", "net:x/y", "net:" + "a" * 254):
+            r = run(["run", f, "--allow", "write", "--allow", bad])
+            check(f"v04/http --allow {bad[:20]!r}: uso incorrecto (2)", r.returncode == 2 and b"capacidad no v" in r.stderr, r.stderr[:200])
+        exe = os.path.join(probe, "hb")
+        b = run(["build", f, "-o", exe])
+        many = [x for i in range(17) for x in ("--allow", f"net:h{i}.example")]
+        r = subprocess.run([exe, "--allow", "write", *many], capture_output=True, timeout=60)
+        check("v04/http: más de 16 --allow net:HOST en el binario es uso incorrecto (2)", b.returncode == 0 and r.returncode == 2 and b"16" in r.stderr, (b.returncode, r.returncode, r.stderr[:200]))
+        plain = os.path.join(probe, "p.tnax")
+        open(plain, "w").write("use io\n\nfn main(ctx: Ctx) {\n    match write_line(ctx, \"x\") {\n        Ok(_) => {\n        }\n        Err(_) => {\n        }\n    }\n}\n")
+        c = run(["c", plain])
+        check("v04/http: un programa sin http no lleva libcurl", c.returncode == 0 and b"curl" not in c.stdout, c.returncode)
+        r = run(["check", plain + "x"])
+        nm = os.path.join(probe, "n.tnax")
+        open(nm, "w").write("fn main() {\n    let http_get = 1\n    print(http_get)\n}\n")
+        r = run(["check", nm, "--json"])
+        check("v04/http: sin `use io`, http_get es un nombre libre (compatibilidad)", json.loads(r.stdout).get("ok") is True, r.stdout[:200])
+    finally:
+        srv.shutdown()
+
+
+def v04_jobs():
+    """v0.4: tenaxo test --jobs=N. Mismo informe y mismo código que uno tras otro (en el orden del archivo), de verdad a la vez,
+    valores fuera de 1..64 o no ASCII -> 2, solo con `test`, y una señal a mitad no deja procesos de test vivos."""
+    tmp = tempfile.mkdtemp(prefix="tenaxo-jobs-")
+    f = os.path.join(tmp, "par.tnax")
+    src = "fn lento(n: Int) -> Int {\n    var a = 0\n    for i in 0..n { a = (a + i * 7) % 1000003 }\n    return a\n}\n\n"
+    for k in range(6):
+        src += f"test fn t{k}() {{\n    assert(lento({20000000 + k}) >= 0)\n}}\n\n"
+    src += "test fn falla() {\n    assert_eq(1, 2)\n}\n\ntest fn panico() {\n    let xs = [1]\n    print(xs[3])\n}\n\nfn main() {\n}\n"
+    open(f, "w").write(src)
+    a = run(["test", f])
+    b = run(["test", f, "--jobs=4"])
+    check("v04/jobs: mismo informe y código que sin --jobs", a.returncode == 1 and b.returncode == 1 and a.stdout == b.stdout
+          and b"6 pasados, 2 fallados" in b.stdout, repr((a.returncode, b.returncode, a.stdout[-200:], b.stdout[-200:])))
+    c = run(["test", f, "--jobs=3", "--filter=t"])
+    check("v04/jobs: con --filter", c.returncode == 0 and b"6 pasados, 0 fallados" in c.stdout, repr(c.stdout[-120:]))
+    for bad in ("0", "65", "x", "\u0663", "", "-1"):
+        r = run(["test", f, "--jobs=" + bad])
+        check(f"v04/jobs: --jobs={bad!r} -> 2", r.returncode == 2 and b"--jobs" in r.stderr, repr(r.stderr[:120]))
+    r = run(["test", f, "--jobs=2", "--jobs=2"])
+    check("v04/jobs: repetida -> 2", r.returncode == 2 and b"repetida" in r.stderr, repr(r.stderr[:120]))
+    r = run(["run", f, "--jobs=2"])
+    check("v04/jobs: solo con test", r.returncode == 2 and b"desconocida" in r.stderr, repr(r.stderr[:120]))
+    # concurrencia real: hasta 4 hijos a la vez; y SIGINT a mitad -> 130, sin procesos de test vivos
+    slow = os.path.join(tmp, "lento.tnax")
+    open(slow, "w").write(src.replace("20000000", "400000000"))
+    p = subprocess.Popen(TENAXO + ["test", slow, "--jobs=4"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    mx, t0 = 0, time.time()
+    while p.poll() is None and time.time() - t0 < 4:
+        kids = subprocess.run(["pgrep", "-c", "-P", str(p.pid)], capture_output=True, text=True).stdout.strip()
+        mx = max(mx, int(kids or 0))
+        if mx >= 4:
+            break
+        time.sleep(0.05)
+    kids = subprocess.run(["pgrep", "-P", str(p.pid)], capture_output=True, text=True).stdout.split()
+    p.send_signal(signal.SIGINT)
+    _, err = p.communicate(timeout=30)
+    time.sleep(0.3)
+    alive = [k for k in kids if os.path.exists(f"/proc/{k}")]
+    check("v04/jobs: 4 tests a la vez", mx == 4, mx)
+    check("v04/jobs: SIGINT a mitad -> 130 y sin hijos vivos", p.returncode == 130 and not alive, repr((p.returncode, alive, err[-120:])))
+    shutil.rmtree(tmp, True)
+
+
+def v04_wasm():
+    """v0.4: build --wasm (wasm32-wasi). Los ejemplos sin `use io` dan bajo Node exactamente la misma salida y el mismo código que
+    el binario nativo; una recursión sin fin es un trap (70) y no escribe nada raro; `use io`, --sanitize y run --wasm se rechazan."""
+    import shutil as _sh
+    tmp = tempfile.mkdtemp(prefix="tenaxo-wasm-")
+    hello = os.path.join(ROOT, "ejemplos", "hola.tnax")
+    probe = run(["build", hello, "--wasm", "-o", os.path.join(tmp, "h.wasm")])
+    if probe.returncode or not _sh.which("node"):
+        print("  (v04_wasm omitido: falta clang con wasm32-wasi/wasi-libc o node)", probe.stderr[-200:])
+        return
+    runner = os.path.join(ROOT, "tools", "run-wasm.mjs")
+    n = 0
+    for f, (stdin, out, code) in sorted(EXPECT.items()):
+        path = os.path.join(ROOT, "ejemplos", f)
+        if not os.path.exists(path) or "use io" in open(path, encoding="utf-8").read():
+            continue
+        w = os.path.join(tmp, f + ".wasm")
+        b = run(["build", path, "--wasm", "-o", w])
+        r = subprocess.run(["node", "--no-warnings", runner, w], input=stdin.encode(), capture_output=True, timeout=120)
+        nat = run(["run", path], stdin=stdin.encode())
+        check(f"v04/wasm/{f}", b.returncode == 0 and r.returncode == code and r.stdout.decode() == out and r.stderr == nat.stderr,
+              repr((b.returncode, r.returncode, r.stdout[-200:], r.stderr[-200:], nat.stderr[-200:])))
+        n += 1
+    rec = os.path.join(tmp, "rec.tnax")
+    open(rec, "w").write("fn f(n: Int) -> Int {\n    return f(n + 1) + 1\n}\n\nfn main() {\n    print(f(0))\n}\n")
+    b = run(["build", rec, "--wasm", "-o", os.path.join(tmp, "rec.wasm")])
+    r = subprocess.run(["node", "--no-warnings", runner, os.path.join(tmp, "rec.wasm")], capture_output=True, timeout=120)
+    check("v04/wasm: recursión sin fin = trap, código 70, sin salida", b.returncode == 0 and r.returncode == 70 and r.stdout == b"", repr((b, r)))
+    for args, why in ((["build", os.path.join(ROOT, "ejemplos", "io_eco.tnax"), "--wasm", "-o", os.path.join(tmp, "x.wasm")], "use io"),
+                      (["build", hello, "--wasm", "--sanitize", "-o", os.path.join(tmp, "y.wasm")], "--sanitize"),
+                      (["run", hello, "--wasm"], "run")):
+        r = run(args)
+        check(f"v04/wasm: {why} con --wasm es uso incorrecto (2)", r.returncode == 2, repr(r)[:300])
+    d = os.path.join(tmp, "def")
+    os.makedirs(d)
+    shutil.copy(hello, os.path.join(d, "hola.tnax"))
+    r = run(["build", os.path.join(d, "hola.tnax"), "--wasm"])
+    check("v04/wasm: sin -o, el binario es hola.wasm", r.returncode == 0 and os.path.exists(os.path.join(d, "hola.wasm")), repr(r))
+    r = run(["build", os.path.join(d, "hola.tnax"), "--wasm"])
+    check("v04/wasm: se puede volver a construir encima de un .wasm de Tenaxo", r.returncode == 0, repr(r))
+    print(f"v04_wasm: {n} ejemplos iguales en WebAssembly")
+
+
+# Orden de la batería completa. --list las muestra; --shard K/N ejecuta solo las secciones de índice ≡ K-1 (mód N)
+# (reparto para CI en paralelo: la unión de los N trozos es exactamente la batería completa, sin el fuzz final).
+SUITE = [
+    ("examples", examples),
+    ("compile_errors", compile_errors),
+    ("runtime_errors", runtime_errors),
+    ("special", special),
+    ("dec_fuzz", dec_fuzz),
+    ("v03_fuzz", v03_fuzz),
+    ("v03_fix1", v03_fix1),
+    ("cycle_fuzz_23", lambda: cycle_fuzz(60, 23)),
+    ("cycle_fuzz_24", lambda: cycle_fuzz(60, 24)),
+    ("cycle_fuzz_25", lambda: cycle_fuzz(60, 25)),
+    ("performance", performance),
+    ("mover_fuzz", mover_fuzz),
+    ("v03_fix3", v03_fix3),
+    ("v03_fix4", v03_fix4),
+    ("h5_fuzz", h5_fuzz),
+    ("v02_diff", v02_diff),
+    ("v02_gen_diff", v02_gen_diff),
+    ("h6_files", h6_files),
+    ("h6_cli", h6_cli),
+    ("h6_traversal_fuzz", h6_traversal_fuzz),
+    ("h56_fuzz", h56_fuzz),
+    ("h5_cmp_fuzz", h5_cmp_fuzz),
+    ("h56_fix1", h56_fix1),
+    ("h56_fix2", h56_fix2),
+    ("h56_fix3", h56_fix3),
+    ("h56_fix4", h56_fix4),
+    ("h5b_text", h5b_text),
+    ("h5b_fuzz", h5b_fuzz),
+    ("h6b", h6b),
+    ("h56_r5", h56_r5),
+    ("h56_r6", h56_r6),
+    ("h7_modules", h7_modules),
+    ("h7_minor", h7_minor),
+    ("h7_path_fuzz", h7_path_fuzz),
+    ("h7_fuzz", h7_fuzz),
+    ("h7_fix1", h7_fix1),
+    ("h7_reformat_fuzz", h7_reformat_fuzz),
+    ("h7_hostile_names_fuzz", h7_hostile_names_fuzz),
+    ("h8_minor", h8_minor),
+    ("h8_fmt", h8_fmt),
+    ("h8_test", h8_test),
+    ("h8_suggest", h8_suggest),
+    ("h8_fmt_fuzz", h8_fmt_fuzz),
+    ("h8_reflow_fuzz", h8_reflow_fuzz),
+    ("h8_fmt_runtime", h8_fmt_runtime),
+    ("h8_fix1", h8_fix1),
+    ("h8_fix2", h8_fix2),
+    ("g1_const", g1_const),
+    ("g1_pure", g1_pure),
+    ("g1_names", g1_names),
+    ("g1_dos", g1_dos),
+    ("g1_gcc_input", g1_gcc_input),
+    ("g1_build_out", g1_build_out),
+    ("g1_env", g1_env),
+    ("g1_signals", g1_signals),
+    ("g1_text", g1_text),
+    ("g1_spec", g1_spec),
+    ("g2_prop", g2_prop),
+    ("g2_tail", g2_tail),
+    ("g2_types", g2_types),
+    ("g2_build", g2_build),
+    ("g2_fmt_race", g2_fmt_race),
+    ("g2_usage", g2_usage),
+    ("g2_start_signals", g2_start_signals),
+    ("g2_doc", g2_doc),
+    ("g3_state", g3_state),
+    ("g3_fail_safe", g3_fail_safe),
+    ("p1_fortify", p1_fortify),
+    ("g3_fmt", g3_fmt),
+    ("g3_tools", g3_tools),
+    ("g3_doc", g3_doc),
+    ("g4_names", g4_names),
+    ("g4_root", g4_root),
+    ("g5_generic", g5_generic),
+    ("g5_front", g5_front),
+    ("g5_cli", g5_cli),
+    ("v04_json", v04_json),
+    ("v04_from_code", v04_from_code),
+    ("v04_cache", v04_cache),
+    ("v04_clang_examples", v04_clang_examples),
+    ("v04_http", v04_http),
+    ("v04_wasm", v04_wasm),
+    ("v04_jobs", v04_jobs),
+]
+
+
 if __name__ == "__main__":
+    if "--list" in sys.argv:
+        print("\n".join(n for n, _ in SUITE))
+        sys.exit(0)
     if "--only" in sys.argv:       # solo las funciones nombradas (coma): python3 tests/run_tests.py --only h5b_text,h6b
+        _named = dict(SUITE)
         for _nm in sys.argv[sys.argv.index("--only") + 1].split(","):
-            globals()[_nm]()
+            (_named.get(_nm) or globals()[_nm])()
+        if "--fuzz" in sys.argv:
+            fuzz(int(sys.argv[sys.argv.index("--fuzz") + 1]))
         print(f"tests: {ok} OK, {bad} fallos")
         sys.exit(1 if bad else 0)
-    examples()
-    compile_errors()
-    runtime_errors()
-    special()
-    dec_fuzz()
-    v03_fuzz()
-    v03_fix1()
-    for _seed in (23, 24, 25):
-        cycle_fuzz(60, _seed)
-    performance()
-    mover_fuzz()
-    v03_fix3()
-    v03_fix4()
-    h5_fuzz()
-    v02_diff()
-    v02_gen_diff()
-    h6_files()
-    h6_cli()
-    h6_traversal_fuzz()
-    h56_fuzz()
-    h5_cmp_fuzz()
-    h56_fix1()
-    h56_fix2()
-    h56_fix3()
-    h56_fix4()
-    h5b_text()
-    h5b_fuzz()
-    h6b()
-    h56_r5()
-    h56_r6()
-    h7_modules()
-    h7_minor()
-    h7_path_fuzz()
-    h7_fuzz()
-    h7_fix1()
-    h7_reformat_fuzz()
-    h7_hostile_names_fuzz()
-    h8_minor()
-    h8_fmt()
-    h8_test()
-    h8_suggest()
-    h8_fmt_fuzz()
-    h8_reflow_fuzz()
-    h8_fmt_runtime()
-    h8_fix1()
-    h8_fix2()
-    g1_const()
-    g1_pure()
-    g1_names()
-    g1_dos()
-    g1_gcc_input()
-    g1_build_out()
-    g1_env()
-    g1_signals()
-    g1_text()
-    g1_spec()
-    g2_prop()
-    g2_tail()
-    g2_types()
-    g2_build()
-    g2_fmt_race()
-    g2_usage()
-    g2_start_signals()
-    g2_doc()
-    g3_state()
-    g3_fail_safe()
-    p1_fortify()
-    g3_fmt()
-    g3_tools()
-    g3_doc()
-    g4_names()
-    g4_root()
-    g5_generic()
-    g5_front()
-    g5_cli()
+    _sel = SUITE
+    if "--shard" in sys.argv:
+        _k, _n = map(int, sys.argv[sys.argv.index("--shard") + 1].split("/"))
+        if not (_n >= 1 and 1 <= _k <= _n):
+            sys.exit("--shard K/N con 1 <= K <= N")
+        _sel = SUITE[_k - 1::_n]
+    if "--skip" in sys.argv:       # p. ej. en CI: v02_diff,v02_gen_diff necesitan _backups/ (no está en el repo público)
+        _skip = set(sys.argv[sys.argv.index("--skip") + 1].split(","))
+        _unknown = _skip - {n for n, _ in SUITE}
+        if _unknown:
+            sys.exit(f"--skip: secciones desconocidas: {sorted(_unknown)}")
+        _sel = [(n, f) for n, f in _sel if n not in _skip]
+    for _nm, _fn in _sel:
+        _fn()
     n = int(sys.argv[sys.argv.index("--fuzz") + 1]) if "--fuzz" in sys.argv else 0
     if n:
         fuzz(n)

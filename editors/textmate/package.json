@@ -1,19 +1,26 @@
 {
   "name": "tenaxo",
   "displayName": "Tenaxo",
-  "description": "Syntax highlighting for Tenaxo",
-  "version": "0.1.0",
-  "publisher": "tenaxo",
+  "description": "Tenaxo language support: syntax highlighting, live errors, formatting and outline (via tools/lsp)",
+  "version": "0.2.0",
+  "publisher": "blademaster12",
   "engines": {
     "vscode": "^1.75.0"
   },
-  "categories": ["Programming Languages"],
+  "categories": [
+    "Programming Languages"
+  ],
   "contributes": {
     "languages": [
       {
         "id": "tenaxo",
-        "aliases": ["Tenaxo", "tenaxo"],
-        "extensions": [".tnax"],
+        "aliases": [
+          "Tenaxo",
+          "tenaxo"
+        ],
+        "extensions": [
+          ".tnax"
+        ],
         "configuration": "./language-configuration.json"
       }
     ],
@@ -23,6 +30,41 @@
         "scopeName": "source.tenaxo",
         "path": "./syntaxes/tenaxo.tmLanguage.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Tenaxo",
+      "properties": {
+        "tenaxo.compilerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to tenaxo.py. Empty: tenaxo.py at the root of the workspace."
+        },
+        "tenaxo.pythonPath": {
+          "type": "string",
+          "default": "python3",
+          "description": "Python 3 used to run the language server and tenaxo.py."
+        },
+        "tenaxo.languageServer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Live errors, formatting and outline. Off: only colours."
+        }
+      }
+    }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/blademaster12/tenaxo"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:tenaxo"
+  ],
+  "scripts": {
+    "vscode:prepublish": "node scripts/copy-server.js"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
   }
 }

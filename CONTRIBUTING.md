@@ -25,7 +25,7 @@ Security problems go through [SECURITY.md](SECURITY.md).
 ## Making a change
 
 1. For anything larger than a fix, open an issue first so we can agree on the design.
-2. Change `tenaxo.py`. It must stay a single file that uses only the Python standard library.
+2. Change the part in `src/` (see [`src/README.md`](src/README.md)), then run `python3 tools/bundle.py` to rebuild `tenaxo.py`. Commit both. `tenaxo.py` stays a single file that uses only the Python standard library; CI checks that it equals the bundle.
 3. Add a regression test that fails without your change.
 4. If behaviour changes, update `SPEC.md` and `CHANGELOG.md`.
 5. Run `./test.sh` and the sections of `tests/run_tests.py` you touched (`--only SECTION`).
@@ -34,7 +34,11 @@ Security problems go through [SECURITY.md](SECURITY.md).
 
 | Path | What it is |
 |---|---|
-| `tenaxo.py` | The whole compiler: lexer, parser, checker, liveness analysis, C generator and runtime, formatter, CLI |
+| `tenaxo.py` | The whole compiler in one file (built from `src/` by `tools/bundle.py`) |
+| `src/` | The same code split by stage: lexer, parser, checker and C generator, C runtime, text library, modules, formatter, driver |
+| `std/` | Standard library written in Tenaxo (`json.tnax`) |
+| `tools/` | Language server (`lsp/`), package manager (`tnpkg.py`), WebAssembly runner, bundler |
+| `editors/` | VS Code extension (syntax highlighting) |
 | `SPEC.md` | Language reference and security model (Spanish) |
 | `ejemplos/` | Example programs |
 | `tests/errores/` | Programs that must fail; the file name starts with the expected error code |

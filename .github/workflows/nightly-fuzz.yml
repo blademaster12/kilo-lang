@@ -1,0 +1,31 @@
+name: Nightly fuzz
+# Fuzz del compilador cada noche con una semilla nueva. Si algo falla, el registro y los casos quedan como artefacto
+# para convertirlos en tests fijos (tests/errores, tests/runtime).
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "número de casos"
+        default: "3000"
+permissions:
+  contents: read
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fuzz
+        env:
+          TENAXO_FUZZ_SEED: ${{ github.run_id }}
+        run: |
+          set -o pipefail
+          python3 -u tests/run_tests.py --only examples --fuzz "${{ github.event.inputs.cases || '3000' }}" 2>&1 | tee fuzz.log
+      - name: Keep the log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-${{ github.run_id }}
+          path: fuzz.log

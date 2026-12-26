@@ -2,7 +2,7 @@
 
 [English](README.md) · **Español**
 
-> **Experimental (v0.3).** Solo Linux. Desarrollado con agentes de IA y revisado por otros agentes de IA; ninguna persona experta en seguridad lo ha auditado. No lo uses todavía para dinero, producción ni para ejecutar código de desconocidos.
+> **Experimental (v0.4.0).** Solo Linux. Desarrollado con agentes de IA y revisado por otros agentes de IA; ninguna persona experta en seguridad lo ha auditado. No lo uses todavía para dinero, producción ni para ejecutar código de desconocidos.
 
 Lenguaje de programación: seguro por diseño, rápido (compila a C → binario nativo) y fácil de leer para humanos e IAs. Diseño y estudio: `DISENO.md`.
 

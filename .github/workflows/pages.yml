@@ -1,0 +1,38 @@
+name: Site
+# Builds site/ (examples compiled to WebAssembly) and publishes it on GitHub Pages.
+on:
+  push:
+    branches: [main]
+    paths: [site/**, ejemplos/**, tenaxo.py, .github/workflows/pages.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: kalilinux/kali-rolling
+    steps:
+      - name: Toolchain
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates python3 clang lld \
+            wasi-libc libclang-rt-dev-wasm32 >/dev/null
+      - uses: actions/checkout@v5
+      - run: python3 site/build.py
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site/_out
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,17 +1,20 @@
 #!/usr/bin/env -S python3 -I -S
-"""Tenaxo v0.3.1 (H1-H8) - compilador de Tenaxo a C (binario nativo endurecido).
+"""Tenaxo v0.4.0 (H1-H8, v0.4) - compilador de Tenaxo a C (binario nativo endurecido).
 
 Uso:
   tenaxo.py run   archivo.tnax [--allow CAP]... [-- ARG...]   compila y ejecuta (CAP: read, write, stderr, args, clock,
-                                       read:DIR, write:DIR; ARG... son los argumentos del programa, solo visibles con --allow args)
+                                       net, net:HOST, read:DIR, write:DIR; ARG... son los argumentos del programa, solo visibles con --allow args)
   tenaxo.py build archivo.tnax [-o x]    compila a binario nativo
   tenaxo.py check archivo.tnax [--json]  solo comprueba (humanos o IAs)
   tenaxo.py c     archivo.tnax           muestra el C generado
   tenaxo.py fmt   archivo.tnax [--check] [--write]   formatea (stdout; --check: código 1 si cambiaría; --write: atómico)
-  tenaxo.py test  archivo.tnax [--allow CAP]... [--filter=TEXTO]   ejecuta los `test fn` (un proceso por test)
+  tenaxo.py test  archivo.tnax [--allow CAP]... [--filter=TEXTO] [--jobs=N]   ejecuta los `test fn` (un proceso por test; N a la vez)
   tenaxo.py check|test DIR/lib/m.tnax --root DIR   el archivo es un módulo del proyecto DIR: sus `import` se buscan desde DIR
 Opciones: --sanitize (ASan+UBSan, para pruebas), --mem-limit=MB (16..1024, por defecto 1024; solo run, build y test),
-          --debug (con run, build y test: muestra la salida de gcc si falla el C generado y los avisos de gcc que no son error), --json (todos los subcomandos)
+          --debug (con run, build y test: muestra la salida de gcc si falla el C generado y los avisos de gcc que no son error), --json (todos los subcomandos),
+          --fast (run, build y test: compila sin optimizar, para ir más rápido mientras se desarrolla),
+          --wasm (build: WebAssembly WASI con clang, p. ej. node, wasmtime o el navegador; sin `use io` todavía)
+Entorno: TENAXO_CC=gcc|clang (compilador de C; gcc por defecto), TENAXO_NO_CACHE=1 (no usar la caché de binarios de ~/.cache/tenaxo)
 Códigos de salida: 0 bien; 1 error de compilación o test fallido; 2 uso incorrecto; 3 fallo interno de Tenaxo; 69 falta algo en el equipo (K903: gcc,
           carpeta temporal); 70 error de ejecución; 74 no se pudo escribir la salida; 75 programa muerto por una señal; 128+N señal N a tenaxo.py. SPEC §6.
 """
@@ -56,7 +59,7 @@ if __name__ == "__main__":      # antes de la primera importación que no es int
 
 import json, os, re, subprocess, tempfile
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 DEC_SCALE = 10 ** 12
 DEC_DIGITS = 12
 INT_MAX = 2 ** 63 - 1
@@ -1179,6 +1182,8 @@ IMPURE_BUILTINS = {"print", "read_line"}
 BUILTINS = {"print", "read_line", "text", "dec", "int", "len", "get", "push", "set", "parse_int",
             "parse_dec", "round", "Some", "Ok", "Err",
             "put", "remove", "has", "keys", "values", "map", "filter", "fold", "sort", "sort_by", "byte_at", "char_len",
+            # v0.4: el carácter de un punto de código (para decodificar \uXXXX, p. ej. en std/json.tnax)
+            "from_code",
             # H5b: biblioteca de texto (puras)
             "find", "split", "join", "trim", "trim_start", "trim_end", "upper", "lower", "replace", "starts_with",
             "ends_with", "chars", "bytes", "pad_left", "pad_right", "repeat", "fmt_dec"}
@@ -1194,9 +1199,11 @@ TEXT_FNS = {
     "pad_left": (["Text", "Int", "Text"], "Text"), "pad_right": (["Text", "Int", "Text"], "Text"),
     "repeat": (["Text", "Int"], "Text"), "fmt_dec": (["Dec", "Int"], "Text"),
 }
-IO_FNS = {"write", "write_line", "read_file", "write_file", "write_err", "args", "now_ms"}   # solo existen (y se reservan) con `use io`
-IO_ARITY = {"read_line": 1, "write": 2, "write_line": 2, "read_file": 2, "write_file": 3, "write_err": 2, "args": 1, "now_ms": 1}
-IO_CAP_BITS = {"read": 1, "write": 2, "readdir": 4, "writedir": 8, "args": 16, "stderr": 32, "clock": 64}
+IO_FNS = {"write", "write_line", "read_file", "write_file", "write_err", "args", "now_ms",
+          "http_get", "http_post"}   # solo existen (y se reservan) con `use io`; http_* desde v0.4
+IO_ARITY = {"read_line": 1, "write": 2, "write_line": 2, "read_file": 2, "write_file": 3, "write_err": 2, "args": 1, "now_ms": 1,
+            "http_get": 2, "http_post": 4}
+IO_CAP_BITS = {"read": 1, "write": 2, "readdir": 4, "writedir": 8, "args": 16, "stderr": 32, "clock": 64, "net": 128}
 CMP_NAME = {"==": "eq", "!=": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge"}
 MAX_INSTANCES = 1000
 MAX_TYPE_DEPTH = 24     # anidamiento máximo de un tipo deducido al instanciar una función genérica
@@ -1681,7 +1688,7 @@ class Gen:
         self.mangle_memo = {}
         self.reach_memo, self.reach_order = {}, [0]
         self.tmp = 0
-        self.uses_io = self.uses_parse = False
+        self.uses_io = self.uses_parse = self.uses_from_code = False
         self.upd = None                 # x = push(x, ...) en curso: [id del nodo x, variable C, ¿ya hecha?]; ver own_update
         self.live = Liveness()          # análisis de último uso (cesión de List/Map)
         self.tail_node = None           # id de la llamada en 'return f(...)' (llamada de cola)
@@ -3099,6 +3106,14 @@ class Gen:
             self.need(("Maybe", "Dec"))     # PRELUDE_PARSE define también k_parse_dec
             self.uses_parse = True
             return self.temp(("Maybe", "Int"), f"k_{'byte_at' if n == 'byte_at' else 'char_len'}({c}, {ic})"), ("Maybe", "Int")
+        if n == "from_code":
+            arity(1)
+            c, t = self.ex(args[0])
+            if t != "Int":
+                self.err("K042", f"from_code(cp: Int), no from_code({tstr(t)})", tok)
+            self.need(("Maybe", "Text"))
+            self.uses_from_code = True
+            return self.temp(("Maybe", "Text"), f"k_from_code({c})", own=True), ("Maybe", "Text")
         if n in TEXT_FNS and n not in self.fns:
             return self.text_call(n, args, tok, L)
         if n == "len":
@@ -3269,6 +3284,12 @@ class Gen:
             rt = ("Result", _LT)
             self.need(rt)
             return self.temp(rt, f"k_io_args({caps})", own=True), rt
+        if n in ("http_get", "http_post"):
+            rt = ("Result", "Text")
+            self.need(rt)
+            if n == "http_get":
+                return self.temp(rt, f"k_io_http({caps}, {vals[0]}, false, K_EMPTY, K_EMPTY)", own=True), rt
+            return self.temp(rt, f"k_io_http({caps}, {vals[0]}, true, {vals[1]}, {vals[2]})", own=True), rt
         if n == "read_file":
             rt = ("Result", "Text")
             self.need(rt)
@@ -4330,7 +4351,8 @@ class Gen:
             self.need(("Struct", s["name"]))
         for e in self.enums.values():
             self.need(("Enum", e["name"]))
-        extra = (PRELUDE_IO if self.uses_io else "") + (PRELUDE_PARSE if self.uses_parse else "") + self.text_prelude()
+        extra = (PRELUDE_IO if self.uses_io else "") + (PRELUDE_PARSE if self.uses_parse else "") + (
+            PRELUDE_FROM_CODE if self.uses_from_code else "") + self.text_prelude()
         tdefs = self.type_defs()
         if self.test_fns:
             extra += PRELUDE_TEST
@@ -4373,6 +4395,8 @@ class Gen:
         """C de la E/S con capacidades: análisis de las banderas del binario + las funciones usadas."""
         files = bool(self.io_used & {"read_file", "write_file"})
         out = [f"#define K_FILES {1 if files else 0}", PRELUDE_CAPS]
+        if self.io_used & {"http_get", "http_post"}:
+            out.append(PRELUDE_HTTP)
         names = {"RI": self.mangle(("Result", "Int")), "RT": self.mangle(("Result", "Text")), "RLT": self.mangle(("Result", _LT)),
                  "LT": self.mangle(_LT),
                  "RML": self.mangle(("Result", ("Maybe", "Text"))), "MT": self.mangle(("Maybe", "Text"))}
@@ -4763,9 +4787,11 @@ PRELUDE = r"""/* Generado por Tenaxo """ + VERSION + r""" */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <signal.h>
 #include <unistd.h>
+#ifndef __wasi__
+#include <signal.h>
 #include <sys/resource.h>
+#endif
 typedef __int128 kdec;
 struct kobj;
 typedef struct ktbuf ktbuf;
@@ -4868,6 +4894,7 @@ static void k_dec(kobj *o) {
 static void k_out_free(void);
 static char *k_stack_top;
 static size_t k_stack_size;
+#ifndef __wasi__
 static void k_segv(int sig, siginfo_t *si, void *ctx) {
     (void)sig; (void)ctx;
     char *a = (char *)si->si_addr;
@@ -4879,6 +4906,13 @@ static void k_segv(int sig, siginfo_t *si, void *ctx) {
     static const char m2[] = "tenaxo: error: fallo de memoria inesperado (bug de Tenaxo, por favor repórtalo)\n";
     k_write_all(2, m2, sizeof m2 - 1); _exit(71);
 }
+#endif
+/* (v0.4) clang no define __SANITIZE_ADDRESS__ con -fsanitize=address: lo dice con __has_feature */
+#if !defined(__SANITIZE_ADDRESS__) && defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define __SANITIZE_ADDRESS__ 1
+#endif
+#endif
 #ifdef __SANITIZE_ADDRESS__
 /* m3 (arreglo 4): con --sanitize la pila desbordada la detecta ASan (informe «stack-overflow»); se termina con
    el mismo mensaje y código 70 que el binario normal. Cualquier otro error de ASan sigue saliendo con código 1. */
@@ -4899,6 +4933,13 @@ static void k_init(void) {
 #endif
     k_seed0 = k_mix64((uint64_t)(uintptr_t)&here ^ ((uint64_t)(uintptr_t)&k_init << 13));
     k_seed1 = k_mix64(k_seed0 ^ (uint64_t)(uintptr_t)&k_seed0);
+#ifdef __wasi__
+    /* v0.4 (--wasm): sin señales ni límites del sistema. La pila va al principio de la memoria (--stack-first): un
+       desbordamiento sale de la memoria y la máquina WebAssembly lo detiene (trap), nunca pisa datos. */
+    k_stack_size = 0;
+    atexit(k_out_free);
+    k_tty = isatty(1) != 0;
+#else
     struct rlimit rl;
     const size_t cap = (size_t)256 << 20;     /* la pila nunca puede crecer sin límite */
     if (getrlimit(RLIMIT_STACK, &rl) != 0) { rl.rlim_cur = 8 << 20; rl.rlim_max = RLIM_INFINITY; }
@@ -4916,6 +4957,7 @@ static void k_init(void) {
     /* red de seguridad del sistema: el proceso no puede reservar mucho más que el límite de Tenaxo */
     struct rlimit dl = { TENAXO_MEM_LIMIT + ((size_t)256 << 20), TENAXO_MEM_LIMIT + ((size_t)256 << 20) };
     setrlimit(RLIMIT_DATA, &dl);
+#endif
 #endif
 }
 
@@ -5258,7 +5300,13 @@ PRELUDE_CAPS = r"""
 #define K_CAP_ARGS 16
 #define K_CAP_STDERR 32
 #define K_CAP_CLOCK 64
+#define K_CAP_NET 128
+#define K_MAX_NET_HOSTS 16
 static int k_fd_r = -1, k_fd_w = -1;
+/* v0.4: --allow net:HOST (hasta 16, comparación exacta sin mayúsculas/minúsculas) o --allow net (cualquier host) */
+static const char *k_net_hosts[K_MAX_NET_HOSTS];
+static int k_net_nhosts = 0;
+static bool k_net_any = false;
 static char **k_prog_argv = NULL;      /* argumentos del programa (los que van después de `--`) */
 static int k_prog_argc = 0;
 /* Texto ajeno (un argumento, una ruta) dentro de un mensaje: sin caracteres de control, igual que vis() en tenaxo.py (C0, DEL, C1,
@@ -5285,7 +5333,7 @@ static void k_write_vis(const char *a) {
 __attribute__((noreturn)) static void k_usage(const char *m, const char *a) {
     k_write_all(2, "tenaxo: ", 8); k_write_all(2, m, strlen(m));
     if (a) { k_write_all(2, " '", 2); k_write_vis(a); k_write_all(2, "'", 1); }
-    static const char h[] = "\nuso: programa [--allow read|write|stderr|args|clock|read:DIR|write:DIR]... [-- argumentos...]\n";
+    static const char h[] = "\nuso: programa [--allow read|write|stderr|args|clock|net|net:HOST|read:DIR|write:DIR]... [-- argumentos...]\n";
     k_write_all(2, h, sizeof h - 1);
     _exit(2);
 }
@@ -5302,6 +5350,20 @@ static int64_t k_parse_args(int argc, char **argv) {
         else if (strcmp(v, "stderr") == 0) caps |= K_CAP_STDERR;
         else if (strcmp(v, "args") == 0) caps |= K_CAP_ARGS;
         else if (strcmp(v, "clock") == 0) caps |= K_CAP_CLOCK;
+        else if (strcmp(v, "net") == 0) { k_net_any = true; caps |= K_CAP_NET; }
+        else if (strncmp(v, "net:", 4) == 0) {
+            const char *h = v + 4;
+            size_t hl = strlen(h);
+            if (hl == 0 || hl > 253) k_usage("host no válido en", v);
+            for (size_t j = 0; j < hl; j++) {
+                unsigned char c = (unsigned char)h[j];
+                if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-'))
+                    k_usage("host no válido (solo letras, cifras, '.' y '-') en", v);
+            }
+            if (k_net_nhosts == K_MAX_NET_HOSTS) k_usage("demasiados --allow net:HOST (máx. 16):", v);
+            k_net_hosts[k_net_nhosts++] = h;
+            caps |= K_CAP_NET;
+        }
         else if (strncmp(v, "read:", 5) == 0 || strncmp(v, "write:", 6) == 0) {
             bool r = v[0] == 'r';
             const char *d = v + (r ? 5 : 6);
@@ -5548,6 +5610,7 @@ static @RI@ k_io_write_err(int64_t caps, ktext t) {
     return (@RI@){ .ok = true, .v = n };
 }
 """,
+"http_get": "", "http_post": "",
 "args": r"""
 /* args(ctx): los argumentos que el invocador puso después de `--`, como Text UTF-8 válido; un argumento que no lo sea
    hace Err K093 (todo el resultado), igual que la entrada de read_line. No incluye el nombre del programa. */
@@ -5612,6 +5675,123 @@ static @RI@ k_io_write_file(int64_t caps, ktext path, ktext data) {
 """,
 }
 
+PRELUDE_HTTP = r"""
+/* ---------- v0.4: http_get(ctx, url) y http_post(ctx, url, cuerpo, tipo) con libcurl ----------
+   Solo http:// y https:// (sin redirecciones: un 3xx es Err con su código). El host de la URL debe estar en --allow net:HOST
+   (o --allow net): la URL se analiza UNA vez con curl_url y curl usa ese mismo análisis (CURLOPT_CURLU), así que el host que se
+   comprueba es el host al que se conecta. Límites: 16 MiB de respuesta, 10 s para conectar, 30 s en total. Ok(cuerpo) solo con
+   2xx; el cuerpo debe ser UTF-8 válido (K093). Errores de red y códigos que no son 2xx: Err K097 con el motivo. */
+#define K_USES_HTTP 1
+#include <curl/curl.h>
+#include <strings.h>
+#define K_HTTP_MAX ((size_t)16 << 20)
+typedef struct { unsigned char *p; size_t n, cap; bool big; } k_http_buf;
+static size_t k_http_wr(char *d, size_t sz, size_t nm, void *u) {
+    k_http_buf *b = (k_http_buf *)u;
+    size_t n = sz * nm;
+    if (b->n + n > K_HTTP_MAX) { b->big = true; return 0; }
+    if (b->n + n > b->cap) {
+        size_t c = b->cap ? b->cap : 4096;
+        while (c < b->n + n) c *= 2;
+        unsigned char *q = realloc(b->p, c);
+        if (!q) { b->big = true; return 0; }
+        b->p = q; b->cap = c;
+    }
+    memcpy(b->p + b->n, d, n);
+    b->n += n;
+    return n;
+}
+static bool k_http_inited = false;
+static void k_http_fini(void) { curl_global_cleanup(); }
+static bool k_net_host_ok(const char *h) {
+    if (k_net_any) return true;
+    for (int i = 0; i < k_net_nhosts; i++) if (strcasecmp(k_net_hosts[i], h) == 0) return true;
+    return false;
+}
+static ktext k_http_err(const char *pre, const char *why) {
+    char m[512];
+    int n = snprintf(m, sizeof m, "K097: %s%s", pre, why ? why : "");
+    if (n < 0) n = 0;
+    if ((size_t)n >= sizeof m) n = (int)sizeof m - 1;
+    return k_copy((const unsigned char *)m, n);
+}
+static @RT@ k_io_http(int64_t caps, ktext url, bool post, ktext body, ktext ctype) {
+    if (!(caps & K_CAP_NET)) return (@RT@){ .ok = false, .err = K_ERR_TEXT("K090: capacidad denegada: el programa no recibió --allow net:HOST") };
+    if (url.n <= 0 || url.n > 8192 || memchr(url.p, 0, k_sz(url.n))
+        || (post && ctype.n > 0 && (ctype.n > 200 || memchr(ctype.p, 0, k_sz(ctype.n)) || memchr(ctype.p, '\n', k_sz(ctype.n))
+                                   || memchr(ctype.p, '\r', k_sz(ctype.n)))))
+        return (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: URL o tipo de contenido no válidos") };
+    if (!k_http_inited) {
+        if (curl_global_init(CURL_GLOBAL_DEFAULT) != 0) return (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: no se pudo iniciar libcurl") };
+        k_http_inited = true; atexit(k_http_fini);
+    }
+    char *u = malloc(k_sz(url.n) + 1);
+    if (!u) k_panic(0, "memoria agotada");
+    memcpy(u, url.p, k_sz(url.n)); u[url.n] = 0;
+    CURLU *h = curl_url();
+    char *scheme = NULL, *host = NULL;
+    @RT@ res;
+    if (!h || curl_url_set(h, CURLUPART_URL, u, 0) != CURLUE_OK || curl_url_get(h, CURLUPART_SCHEME, &scheme, 0) != CURLUE_OK
+        || curl_url_get(h, CURLUPART_HOST, &host, 0) != CURLUE_OK) {
+        res = (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: URL no válida") };
+        goto out;
+    }
+    if (strcmp(scheme, "http") != 0 && strcmp(scheme, "https") != 0) {
+        res = (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: solo se admiten URLs http:// y https://") };
+        goto out;
+    }
+    if (!k_net_host_ok(host)) {
+        res = (@RT@){ .ok = false, .err = k_http_err("capacidad denegada para el host ", host) };
+        goto out;
+    }
+    CURL *c = curl_easy_init();
+    if (!c) { res = (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: no se pudo iniciar libcurl") }; goto out; }
+    k_http_buf b = {0};
+    struct curl_slist *hd = NULL;
+    char eb[CURL_ERROR_SIZE]; eb[0] = 0;
+    curl_easy_setopt(c, CURLOPT_CURLU, h);
+#if LIBCURL_VERSION_NUM >= 0x075500
+    curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");
+#else
+    curl_easy_setopt(c, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+#endif
+    curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 0L);
+    curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 10L);
+    curl_easy_setopt(c, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(c, CURLOPT_NOPROXY, "*");
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "tenaxo");
+    curl_easy_setopt(c, CURLOPT_ERRORBUFFER, eb);
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, k_http_wr);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, &b);
+    if (post) {
+        char th[256];
+        snprintf(th, sizeof th, "Content-Type: %.*s", (int)ctype.n, (const char *)ctype.p);
+        hd = curl_slist_append(hd, th);
+        curl_easy_setopt(c, CURLOPT_HTTPHEADER, hd);
+        curl_easy_setopt(c, CURLOPT_POSTFIELDS, (const char *)body.p);
+        curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)body.n);
+    }
+    k_flush_out();
+    CURLcode rc = curl_easy_perform(c);
+    long code = 0;
+    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+    if (b.big) res = (@RT@){ .ok = false, .err = K_ERR_TEXT("K097: respuesta demasiado grande (máx. 16 MiB)") };
+    else if (rc != CURLE_OK) res = (@RT@){ .ok = false, .err = k_http_err("", eb[0] ? eb : curl_easy_strerror(rc)) };
+    else if (code < 200 || code > 299) { char m[64]; snprintf(m, sizeof m, "HTTP %ld", code); res = (@RT@){ .ok = false, .err = k_http_err(m, NULL) }; }
+    else if (!k_utf8_valid(b.p, (int64_t)b.n)) res = (@RT@){ .ok = false, .err = K_ERR_TEXT("K093: la respuesta no es UTF-8 válido") };
+    else res = (@RT@){ .ok = true, .v = b.n ? k_copy(b.p, (int64_t)b.n) : K_EMPTY };
+    free(b.p);
+    curl_slist_free_all(hd);
+    curl_easy_cleanup(c);
+out:
+    curl_free(scheme); curl_free(host);
+    if (h) curl_url_cleanup(h);
+    free(u);
+    return res;
+}
+"""
+
 PRELUDE_IO = r"""
 #define K_MAX_LINE ((int64_t)16 << 20)
 static unsigned char *k_line_buf = NULL;
@@ -5650,6 +5830,22 @@ static M_Text_E k_read_line(int line) {
     if (st == 2) k_panic(line, "línea de entrada demasiado larga (máx. 16 MiB)");
     if (st == 3) k_panic(line, "error al leer la entrada");
     return (M_Text_E){ .has = true, .v = k_copy(k_line_buf, n) };
+}
+"""
+
+PRELUDE_FROM_CODE = r"""
+/* v0.4: from_code(cp) -> Maybe[Text]: el carácter UTF-8 del punto de código cp; None si cp no es un valor escalar Unicode
+   (negativo, sustituto U+D800..U+DFFF o mayor que U+10FFFF). Pura y total. */
+static M_Text_E k_from_code(int64_t cp) {
+    unsigned char b[4]; int64_t n;
+    if (cp < 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return (M_Text_E){ .has = false };
+    if (cp < 0x80) { b[0] = (unsigned char)cp; n = 1; }
+    else if (cp < 0x800) { b[0] = (unsigned char)(0xC0 | (cp >> 6)); b[1] = (unsigned char)(0x80 | (cp & 0x3F)); n = 2; }
+    else if (cp < 0x10000) { b[0] = (unsigned char)(0xE0 | (cp >> 12)); b[1] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F));
+                             b[2] = (unsigned char)(0x80 | (cp & 0x3F)); n = 3; }
+    else { b[0] = (unsigned char)(0xF0 | (cp >> 18)); b[1] = (unsigned char)(0x80 | ((cp >> 12) & 0x3F));
+           b[2] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F)); b[3] = (unsigned char)(0x80 | (cp & 0x3F)); n = 4; }
+    return (M_Text_E){ .has = true, .v = k_copy(b, n) };
 }
 """
 
@@ -7298,17 +7494,159 @@ def _c_env():
     return {"PATH": _safe_path_var(), "LC_ALL": "C", "LANG": "C", "TMPDIR": ".", "PWD": "/proc/self/cwd"}
 
 
+C_COMPILERS = ("gcc", "clang")    # TENAXO_CC solo elige entre estos NOMBRES (se buscan en el PATH absoluto): nunca una ruta
+
+
+def cc_name():
+    """(v0.4) Compilador de C: TENAXO_CC=gcc (por defecto) o clang. Otro valor es un problema del equipo (K903), no se ignora."""
+    name = os.environ.get("TENAXO_CC") or "gcc"
+    if name not in C_COMPILERS:
+        raise EnvProblem(f"TENAXO_CC={name[:40]!r} no es válido: usa gcc o clang (un nombre, no una ruta)")
+    return name
+
+
 def find_gcc():
     import shutil
-    gcc = shutil.which("gcc", path=_safe_path_var())
+    name = cc_name()
+    gcc = shutil.which(name, path=_safe_path_var())
     if gcc is None:
-        raise EnvProblem("no se encuentra gcc: Tenaxo lo necesita para compilar; instálalo (p. ej. apt install gcc) o añade su carpeta "
-                         "(ruta absoluta) a PATH")
+        raise EnvProblem(f"no se encuentra {name}: Tenaxo lo necesita para compilar; instálalo (p. ej. apt install {name}) o añade su "
+                         "carpeta (ruta absoluta) a PATH")
     return gcc
+
+
+def find_clang_wasm():
+    import shutil
+    c = shutil.which("clang", path=_safe_path_var())
+    if c is None:
+        raise EnvProblem("--wasm necesita clang con el destino wasm32-wasi y wasi-libc (p. ej. apt install clang lld wasi-libc "
+                         "libclang-rt-dev-wasm32)")
+    return c
+
+
+# (v0.4) Caché de binarios: la clave es el C generado + las opciones + el compilador de C (ruta, tamaño, fecha) + este tenaxo.py.
+# Un acierto copia el binario ya compilado y no llama a gcc. Solo se guardan compilaciones correctas. La carpeta es privada
+# ($XDG_CACHE_HOME/tenaxo o ~/.cache/tenaxo, 0700, del usuario); si no lo es o falla cualquier cosa, se compila como siempre.
+# TENAXO_NO_CACHE=1 la desactiva.
+CACHE_FORMAT = "1"
+CACHE_MAX_ENTRIES = 256
+_SELF_DIGEST = []
+
+
+def _cache_dir():
+    if os.environ.get("TENAXO_NO_CACHE"):
+        return None
+    base = os.environ.get("XDG_CACHE_HOME") or ""
+    if not os.path.isabs(base):
+        home = os.environ.get("HOME") or ""      # sin HOME ni XDG_CACHE_HOME (entorno mínimo, servicios): sin caché
+        if not os.path.isabs(home):
+            return None
+        base = os.path.join(home, ".cache")
+    import stat
+    d = os.path.join(base, "tenaxo")
+    try:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        st = os.lstat(d)
+    except OSError:
+        return None
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077:
+        return None              # enlace, de otro usuario o abierta a otros: no se usa
+    return d
+
+
+def _cache_key(cc, flags, csrc):
+    import hashlib
+    if not _SELF_DIGEST:
+        with open(__file__, "rb") as fh:
+            _SELF_DIGEST.append(hashlib.sha256(fh.read()).hexdigest())
+    st = os.stat(os.path.realpath(cc))
+    h = hashlib.sha256()
+    for part in (CACHE_FORMAT, _SELF_DIGEST[0], os.path.realpath(cc), str(st.st_size), str(st.st_mtime_ns), "\0".join(flags)):
+        h.update(part.encode("utf-8", "surrogateescape") + b"\0\1")
+    h.update(csrc.encode("utf-8", "surrogateescape"))
+    return h.hexdigest()
+
+
+def _cache_get(cdir, key, dest):
+    """Copia la entrada `key` a `dest` (0700). True si había una entrada válida: archivo regular, del usuario, no escribible por otros."""
+    import stat
+    try:
+        fd = os.open(os.path.join(cdir, key), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return False
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o022 or st.st_size == 0:
+            return False
+        out = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o700)
+        n = 0
+        try:
+            while True:
+                b = os.read(fd, 1 << 20)
+                if not b:
+                    break
+                while b:            # write() puede escribir menos (p. ej. ulimit -f): se sigue o falla con EFBIG
+                    w = os.write(out, b)
+                    b = b[w:]
+                    n += w
+        finally:
+            os.close(out)
+        if n != st.st_size:         # copia incompleta: nunca se ejecuta un binario a medias
+            raise OSError("copia incompleta")
+        try:
+            os.utime(fd)
+        except OSError:
+            pass
+        return True
+    except OSError:
+        try:
+            os.unlink(dest)
+        except OSError:
+            pass
+        return False
+    finally:
+        os.close(fd)
+
+
+def _cache_put(cdir, key, src):
+    import tempfile
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".w.", dir=cdir)
+        try:
+            with open(src, "rb") as fh, os.fdopen(fd, "wb") as out:
+                fd = None
+                while True:
+                    b = fh.read(1 << 20)
+                    if not b:
+                        break
+                    out.write(b)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, os.path.join(cdir, key))
+        finally:
+            if fd is not None:
+                os.close(fd)
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        names = [n for n in os.listdir(cdir) if len(n) == 64]
+        if len(names) > CACHE_MAX_ENTRIES:
+            def age(n):
+                try:
+                    return os.lstat(os.path.join(cdir, n)).st_mtime_ns
+                except OSError:
+                    return 0
+            for n in sorted(names, key=age)[:len(names) - CACHE_MAX_ENTRIES]:
+                try:
+                    os.unlink(os.path.join(cdir, n))
+                except OSError:
+                    pass
+    except OSError:
+        pass
 
 
 # Fallos de gcc que son del equipo, no del C generado: (texto en su salida, explicación)
 GCC_ENV_ERRORS = [
+    ("curl/curl.h: No such file or directory", "faltan las cabeceras de libcurl, que usan http_get/http_post (p. ej. apt install libcurl4-openssl-dev)"),
+    ("cannot find -lcurl", "falta libcurl, que usan http_get/http_post (p. ej. apt install libcurl4-openssl-dev)"),
     ("No space left on device", "no queda espacio en la carpeta temporal; libera espacio o indica otra con TMPDIR"),
     ("Disk quota exceeded", "cuota de disco agotada en la carpeta temporal; libera espacio o indica otra con TMPDIR"),
     ("Read-only file system", "la carpeta temporal es de solo lectura; indica otra con TMPDIR"),
@@ -7318,19 +7656,39 @@ GCC_ENV_ERRORS = [
     ("cannot execute", "la instalación de gcc está incompleta (¿falta binutils?)"),
     ("cannot find 'ld'", "la instalación de gcc está incompleta (¿falta binutils?)"),
     ("cannot find -l", "falta una biblioteca de gcc (con --sanitize: libasan y libubsan)"),
+    ("wasm32-wasi/stdio.h", "falta wasi-libc para --wasm (p. ej. apt install wasi-libc)"),
+    ("'stdio.h' file not found", "faltan las cabeceras de C del destino (con --wasm: apt install wasi-libc)"),
+    ("unable to find library -lc", "falta wasi-libc para --wasm (p. ej. apt install wasi-libc)"),
+    ("libclang_rt.builtins-wasm32", "faltan los builtins de clang para wasm32 (p. ej. apt install libclang-rt-dev-wasm32)"),
+    ("Executable \"wasm-ld\"", "falta el enlazador wasm-ld para --wasm (p. ej. apt install lld)"),
     ("cannot find crt", "faltan los archivos de desarrollo de la libc (p. ej. apt install libc6-dev)"),
     ("cannot find Scrt", "faltan los archivos de desarrollo de la libc (p. ej. apt install libc6-dev)"),
     (".h: No such file or directory", "faltan las cabeceras de la libc (p. ej. apt install libc6-dev)"),
 ]
 
 
-def build_c(csrc, d, sanitize=False, mem_mb=None):
+# (v0.4) --wasm: WebAssembly WASI (wasm32-wasi) con clang y wasi-libc. Sin endurecimiento de ELF (no aplica); la pila va
+# primero en la memoria: un desbordamiento es un trap de la máquina, nunca escribe sobre los datos.
+WASM_FLAGS = ["--target=wasm32-wasi", "-Wno-unknown-warning-option", "-Wno-unknown-attributes", "-Wl,--stack-first",
+              "-Wl,-z,stack-size=8388608"]
+
+
+def build_c(csrc, d, sanitize=False, mem_mb=None, fast=False, wasm=False):
     """Compila `csrc` en la carpeta temporal privada `d`: prog.c -> prog. Ninguna ruta del usuario llega a gcc: su carpeta actual es `d`
     y sus argumentos son fijos (opciones de CFLAGS, `prog.c`, `prog`). Lanza EnvProblem si el fallo es del equipo."""
-    gcc = find_gcc()
+    gcc = find_gcc() if not wasm else find_clang_wasm()
     flags = list(CFLAGS)
     if not STRICT_C:
         flags += ["-Wno-error=" + w for w in FLOW_WARNINGS]
+    if wasm:
+        flags = [f for f in flags if not f.startswith(("-fstack-", "-U_FORTIFY", "-D_FORTIFY", "-fPIE", "-pie", "-Wl,-z,relro"))] + WASM_FLAGS
+    elif cc_name() == "clang":
+        # el C generado trae pragmas con avisos y atributos (noipa) que solo gcc conoce: para clang no significan nada
+        flags += ["-Wno-unknown-warning-option", "-Wno-unknown-attributes"]
+    if fast:
+        # (v0.4) --fast: sin optimizar (compila antes). _FORTIFY_SOURCE necesita optimización: se quita; el resto del
+        # endurecimiento (protector de pila, PIE, relro) y todas las comprobaciones de Tenaxo siguen igual.
+        flags = [f for f in flags if f not in ("-O2", "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3")] + ["-O0"]
     if csrc.count("\n") > BIG_C_LINES:
         flags = [f if f != "-O2" else "-O1" for f in flags]   # funciones enormes: optimización más ligera
     if mem_mb:
@@ -7340,6 +7698,15 @@ def build_c(csrc, d, sanitize=False, mem_mb=None):
             "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-DTENAXO_NO_SIGNALS",
             "-DTENAXO_CHECK_LEAKS"]
     mem, cpu, wall = gcc_limits(sanitize)
+    cdir = _cache_dir()
+    key = None
+    if cdir:
+        try:
+            key = _cache_key(gcc, flags, csrc)
+        except OSError:
+            cdir = None
+    if cdir and _cache_get(cdir, key, os.path.join(d, "prog")):
+        return subprocess.CompletedProcess([], 0, "", "")
 
     def limits():
         import resource
@@ -7353,7 +7720,7 @@ def build_c(csrc, d, sanitize=False, mem_mb=None):
                          "TMPDIR") from None
     while True:
         try:
-            p = spawn([gcc, *flags, "-o", "prog", "prog.c"], True, cwd=d, env=_c_env(), stdin=subprocess.DEVNULL,
+            p = spawn([gcc, *flags, "-o", "prog", "prog.c", *(["-lcurl"] if "\n#define K_USES_HTTP 1\n" in csrc else [])], True, cwd=d, env=_c_env(), stdin=subprocess.DEVNULL,
                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, preexec_fn=limits)
         except (OSError, subprocess.SubprocessError) as e:
             raise EnvProblem(f"no se puede ejecutar gcc ({safe_path(gcc)}): {getattr(e, 'strerror', None) or e}") from None
@@ -7365,6 +7732,8 @@ def build_c(csrc, d, sanitize=False, mem_mb=None):
             kill_child(p)           # también en el plazo o con una señal: todo el grupo (gcc, cc1, as, ld)
         err = err.decode("utf-8", "replace")
         if not p.returncode:
+            if cdir and not err.strip():        # con avisos (--debug los muestra) no se guarda: se ven en cada compilación
+                _cache_put(cdir, key, os.path.join(d, "prog"))
             return subprocess.CompletedProcess([], 0, "", err)
         # un gcc antiguo puede no conocer un aviso de FLOW_WARNINGS (-Wno-error=X da «no option -WX»): se quita y se repite
         plain = err.replace("\u2018", "'").replace("\u2019", "'")
@@ -7397,7 +7766,7 @@ def looks_built(path):
         if fd is None:
             return False
         try:
-            return os.read(fd, 4) == b"\x7fELF"
+            return os.read(fd, 4) in (b"\x7fELF", b"\0asm")      # ELF o WebAssembly (--wasm)
         finally:
             os.close(fd)
     except OSError:
@@ -7912,7 +8281,48 @@ def show_line(s, width=300):
     return s if len(s) <= width else s[:width] + f"… (+{len(s) - width} caracteres)"
 
 
-def run_tests(binary, path, allows, filt):
+def _run_test_procs(binary, sel, allow_args, jobs):
+    """(v0.4) Arranca el proceso de cada test; con jobs > 1, hasta `jobs` a la vez (hilos que solo esperan a su hijo). Devuelve
+    los resultados EN EL ORDEN de `sel` (el informe no depende de cuál acabe antes). Una señal se atiende en el hilo principal:
+    Interrupted sale de aquí y cleanup_all mata a los hijos que sigan vivos."""
+    def one(i):
+        env = dict(os.environ)
+        env["TENAXO_TEST_INDEX"] = str(i)
+        try:
+            return run_capped([binary] + allow_args, env, chan=True)
+        except OSError as e:
+            raise cannot_exec(e, binary) from None       # es del equipo (noexec, sin procesos...), no del test: K903, no «falló»
+    if jobs <= 1 or len(sel) <= 1:
+        for i, _, _ in sel:
+            _check_signal()
+            yield one(i)
+        return
+    import concurrent.futures as cf
+    ex = cf.ThreadPoolExecutor(max_workers=min(jobs, len(sel)))
+    try:
+        futs = [ex.submit(one, i) for i, _, _ in sel]
+        for f in futs:
+            while True:
+                _check_signal()
+                try:
+                    r = f.result(timeout=0.2)
+                    break
+                except cf.TimeoutError:
+                    continue
+            yield r
+    finally:
+        for f in futs if "futs" in locals() else ():
+            f.cancel()
+        if _SIGST["seen"] is not None or sys.exc_info()[0] is not None:
+            for p_, _ in list(_CHILDREN.values()):      # los que siguen corriendo: fuera antes de esperar a los hilos
+                try:
+                    os.killpg(p_.pid, __import__('signal').SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+        ex.shutdown(wait=True)
+
+
+def run_tests(binary, path, allows, filt, jobs=1):
     """tenaxo test: ejecuta cada `test fn` en SU PROCESO (el ejecutable se arranca una vez por test con TENAXO_TEST_INDEX=N): un assert
     fallido (código 72), un error de ejecución (70), una señal o un test que no acaba no impiden los demás. stdin es /dev/null.
     La salida de cada test se lee con tope (`run_capped`): un test que inunda la salida falla solo ese test."""
@@ -7922,14 +8332,7 @@ def run_tests(binary, path, allows, filt):
     allow_args = [x for a in allows for x in ("--allow", a)]
     if filt and not sel:        # (o3) una errata en el filtro no debe pasar por «todo bien» en silencio
         print(f"tenaxo: ningún test contiene '{safe_path(filt[0])[:60]}' en su nombre (--filter): no se ejecutó ninguno", file=sys.stderr)
-    for i, name, line in sel:
-        _check_signal()
-        env = dict(os.environ)
-        env["TENAXO_TEST_INDEX"] = str(i)
-        try:
-            rc, out_b, err_b, tot = run_capped([binary] + allow_args, env, chan=True)
-        except OSError as e:
-            raise cannot_exec(e, binary) from None       # es del equipo (noexec, sin procesos...), no del test: K903, no «falló»
+    for (i, name, line), (rc, out_b, err_b, tot) in zip(sel, _run_test_procs(binary, sel, allow_args, jobs)):
         err = err_b.decode("utf-8", "replace")
         # (H8 fix2 n1) el diagnóstico de un test sale SOLO del canal del runtime (nunca de lo que el test escribió en stderr:
         # sin «última línea», sin falsificación, aunque stderr se haya truncado, cerrado o acabe sin salto de línea)
@@ -8025,8 +8428,8 @@ def main(argv):
             return 2
     # (m5) nada desconocido se ignora: una errata como --alow=write no puede dar un programa «sin permisos» en silencio
     for f in flag_list:
-        if not (f in ("--json", "--sanitize", "--debug") or f.startswith("--mem-limit=")
-                or (cmd == "fmt" and f in ("--check", "--write")) or (cmd == "test" and f.startswith("--filter="))):
+        if not (f in ("--json", "--sanitize", "--debug", "--fast") or f.startswith("--mem-limit=") or (cmd == "build" and f == "--wasm")
+                or (cmd == "fmt" and f in ("--check", "--write")) or (cmd == "test" and f.startswith(("--filter=", "--jobs=")))):
             print(f"tenaxo: opción desconocida '{safe_path(f[:60])}'", file=sys.stderr)
             return 2
     # (r2) una opción repetida no se acepta en silencio (--sanitize --sanitize, --mem-limit=16 --mem-limit=32) ni una opción
@@ -8039,6 +8442,12 @@ def main(argv):
             print(f"tenaxo: opción repetida '{safe_path(opt)}'", file=sys.stderr)
             return 2
         seen.add(opt)
+        if opt == "--jobs":          # (v0.4) tests a la vez: 1..64 en ASCII (por defecto 1, uno tras otro)
+            v = f.split("=", 1)[1]
+            if not (v.isascii() and v.isdigit() and 1 <= int(v) <= 64):
+                print(f"tenaxo: --jobs necesita un número entre 1 y 64, no '{safe_path(v[:20])}'", file=sys.stderr)
+                return 2
+            continue
         if opt in ("--check", "--write", "--filter"):
             continue
         if opt != "--json" and args[0] not in ("run", "build", "test"):
@@ -8058,8 +8467,10 @@ def main(argv):
         print("tenaxo: capacidad repetida en --allow", file=sys.stderr)
         return 2
     for a in allows:
-        if not (a in ("read", "write", "stderr", "args", "clock") or re.fullmatch(r"(read|write):[^\0]+", a)):
-            print(f"tenaxo: capacidad no válida '{safe_path(a)[:200]}' (use: read, write, stderr, args, clock, read:DIR, write:DIR)", file=sys.stderr)
+        if not (a in ("read", "write", "stderr", "args", "clock", "net") or re.fullmatch(r"(read|write):[^\0]+", a)
+                or re.fullmatch(r"net:[A-Za-z0-9.-]{1,253}", a)):
+            print(f"tenaxo: capacidad no válida '{safe_path(a)[:200]}' (use: read, write, stderr, args, clock, net, net:HOST, read:DIR, "
+                  "write:DIR)", file=sys.stderr)
             return 2
     for d in ("read:", "write:"):
         if sum(a.startswith(d) for a in allows) > 1:
@@ -8076,6 +8487,9 @@ def main(argv):
     as_json = "--json" in flags
     mem = [f.split("=", 1)[1] for f in flags if f.startswith("--mem-limit=")]
     # (m7) la forma se mira antes que el valor: int() de miles de cifras es un error de Python
+    if "--wasm" in flags and "--sanitize" in flags:
+        print("tenaxo: --wasm y --sanitize no se combinan (ASan no existe en WebAssembly)", file=sys.stderr)
+        return 2
     if mem and not (re.fullmatch(r"0*[0-9]{1,4}", mem[0], re.A) and 16 <= int(mem[0][-4:]) <= 1024):
         print("tenaxo: --mem-limit=MB debe estar entre 16 y 1024", file=sys.stderr)
         return 2
@@ -8089,7 +8503,7 @@ def main(argv):
                 return 2
             out = args[i + 1]
         else:
-            out = os.path.splitext(path)[0]
+            out = os.path.splitext(path)[0] + (".wasm" if "--wasm" in flags else "")
         bad = out_path_problem(out, path, default=not given)
         if bad:
             print(f"tenaxo: no se puede escribir el binario en {safe_path(out)}: {bad}", file=sys.stderr)
@@ -8140,6 +8554,9 @@ def main(argv):
               "`use io` no reciben capacidades ni argumentos)", file=sys.stderr)
         return 2
     try:
+        if "--wasm" in flags and "\n#define K_FILES " in csrc:
+            print("tenaxo: --wasm todavía no admite programas con `use io` (sí print y read_line)", file=sys.stderr)
+            return 2
         return build_and_go(cmd, path, csrc, out, flags, allows, prog_args, int(mem[0][-4:]) if mem else None, as_json)
     except EnvProblem as e:
         report_fault("K903", f"K903: {e}", path, as_json)
@@ -8179,10 +8596,11 @@ def build_and_go(cmd, path, csrc, out, flags, allows, prog_args, mem_mb, as_json
     try:
         if cmd != "build" and os.statvfs(d).f_flag & getattr(os, "ST_NOEXEC", 0):
             raise cannot_exec(PermissionError(), binary)       # se sabe antes de compilar
-        r = build_c(csrc, d, sanitize=sanitize, mem_mb=mem_mb)
+        r = build_c(csrc, d, sanitize=sanitize, mem_mb=mem_mb, fast="--fast" in flags, wasm="--wasm" in flags)
         if r.returncode:
             limit_hit = ("out of memory", "virtual memory", "Killed signal", "terminated program", "CPU time limit",
-                         "cannot allocate memory", "Cannot allocate memory", "memory exhausted")
+                         "cannot allocate memory", "Cannot allocate memory", "memory exhausted",
+                         "unable to execute command: Killed")   # (v0.4) clang: su cc1 muerto por RLIMIT_CPU/AS
             if r.returncode == 124 or r.returncode < 0 or any(m in r.stderr for m in limit_hit):
                 gm, gc, gw = gcc_limits(sanitize)
                 report(TenaxoError("K902", "programa demasiado grande para compilar dentro de los límites de gcc "
@@ -8204,7 +8622,8 @@ def build_and_go(cmd, path, csrc, out, flags, allows, prog_args, mem_mb, as_json
             print(f"binario: {safe_path(out)}")
             return 0
         if cmd == "test":
-            return run_tests(binary, path, allows, [f.split("=", 1)[1] for f in flags if f.startswith("--filter=")])
+            return run_tests(binary, path, allows, [f.split("=", 1)[1] for f in flags if f.startswith("--filter=")],
+                             next((int(f.split("=", 1)[1]) for f in flags if f.startswith("--jobs=")), 1))
         sys.stdout.flush()
         try:
             p = spawn([binary] + [x for a in allows for x in ("--allow", a)] + (["--"] + prog_args if prog_args is not None else []), False)
