@@ -22,7 +22,9 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
     # Mismo entorno en el que se verifica la batería en local: Kali rolling (gcc 16, Python 3.14, clang + wasi-libc, node).
     # Con gcc 13-15 la recursión mutua con structs cedidos no es llamada de cola (SPEC §5): g2/M1 y r2_mutua fallarían.
-    container: kalilinux/kali-rolling
+    container:
+      image: kalilinux/kali-rolling
+      options: --privileged    # las pruebas de /proc falso y de carpetas noexec usan unshare y mount
     steps:
       - name: Toolchain
         run: |

@@ -250,7 +250,7 @@ def special():
         check(f"sin autoridad ambiental {f}", not extra, f"importa {extra}")
     # 3) límite de CPU de gcc -> K902 (límite rebajado a 1 s solo para la prueba)
     big = os.path.join(tmp, "grande.tnax")
-    open(big, "w").write("fn main() {\n    var x = 1\n" + "".join(f"    x = x + {k} * x - x / 3\n" for k in range(3000))
+    open(big, "w").write("fn main() {\n    var x = 1\n" + "".join(f"    x = x + {k} * x - x / 3\n" for k in range(3000 if os.environ.get("TENAXO_CC", "gcc") == "gcc" else 9000))   # clang compila más deprisa: 3 veces más líneas
                          + "    print(x)\n}\n")
     env = dict(os.environ, TENAXO_TEST_GCC_CPU="1")
     r = subprocess.run(TENAXO + ["build", big, "-o", os.path.join(tmp, "g"), "--json"], capture_output=True, env=env,
