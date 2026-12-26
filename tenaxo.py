@@ -1181,6 +1181,8 @@ IMPURE_BUILTINS = {"print", "read_line"}
 BUILTINS = {"print", "read_line", "text", "dec", "int", "len", "get", "push", "set", "parse_int",
             "parse_dec", "round", "Some", "Ok", "Err",
             "put", "remove", "has", "keys", "values", "map", "filter", "fold", "sort", "sort_by", "byte_at", "char_len",
+            # v0.4: el carácter de un punto de código (para decodificar \uXXXX, p. ej. en std/json.tnax)
+            "from_code",
             # H5b: biblioteca de texto (puras)
             "find", "split", "join", "trim", "trim_start", "trim_end", "upper", "lower", "replace", "starts_with",
             "ends_with", "chars", "bytes", "pad_left", "pad_right", "repeat", "fmt_dec"}
@@ -1683,7 +1685,7 @@ class Gen:
         self.mangle_memo = {}
         self.reach_memo, self.reach_order = {}, [0]
         self.tmp = 0
-        self.uses_io = self.uses_parse = False
+        self.uses_io = self.uses_parse = self.uses_from_code = False
         self.upd = None                 # x = push(x, ...) en curso: [id del nodo x, variable C, ¿ya hecha?]; ver own_update
         self.live = Liveness()          # análisis de último uso (cesión de List/Map)
         self.tail_node = None           # id de la llamada en 'return f(...)' (llamada de cola)
@@ -3101,6 +3103,14 @@ class Gen:
             self.need(("Maybe", "Dec"))     # PRELUDE_PARSE define también k_parse_dec
             self.uses_parse = True
             return self.temp(("Maybe", "Int"), f"k_{'byte_at' if n == 'byte_at' else 'char_len'}({c}, {ic})"), ("Maybe", "Int")
+        if n == "from_code":
+            arity(1)
+            c, t = self.ex(args[0])
+            if t != "Int":
+                self.err("K042", f"from_code(cp: Int), no from_code({tstr(t)})", tok)
+            self.need(("Maybe", "Text"))
+            self.uses_from_code = True
+            return self.temp(("Maybe", "Text"), f"k_from_code({c})", own=True), ("Maybe", "Text")
         if n in TEXT_FNS and n not in self.fns:
             return self.text_call(n, args, tok, L)
         if n == "len":
@@ -4332,7 +4342,8 @@ class Gen:
             self.need(("Struct", s["name"]))
         for e in self.enums.values():
             self.need(("Enum", e["name"]))
-        extra = (PRELUDE_IO if self.uses_io else "") + (PRELUDE_PARSE if self.uses_parse else "") + self.text_prelude()
+        extra = (PRELUDE_IO if self.uses_io else "") + (PRELUDE_PARSE if self.uses_parse else "") + (
+            PRELUDE_FROM_CODE if self.uses_from_code else "") + self.text_prelude()
         tdefs = self.type_defs()
         if self.test_fns:
             extra += PRELUDE_TEST
@@ -5652,6 +5663,22 @@ static M_Text_E k_read_line(int line) {
     if (st == 2) k_panic(line, "línea de entrada demasiado larga (máx. 16 MiB)");
     if (st == 3) k_panic(line, "error al leer la entrada");
     return (M_Text_E){ .has = true, .v = k_copy(k_line_buf, n) };
+}
+"""
+
+PRELUDE_FROM_CODE = r"""
+/* v0.4: from_code(cp) -> Maybe[Text]: el carácter UTF-8 del punto de código cp; None si cp no es un valor escalar Unicode
+   (negativo, sustituto U+D800..U+DFFF o mayor que U+10FFFF). Pura y total. */
+static M_Text_E k_from_code(int64_t cp) {
+    unsigned char b[4]; int64_t n;
+    if (cp < 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return (M_Text_E){ .has = false };
+    if (cp < 0x80) { b[0] = (unsigned char)cp; n = 1; }
+    else if (cp < 0x800) { b[0] = (unsigned char)(0xC0 | (cp >> 6)); b[1] = (unsigned char)(0x80 | (cp & 0x3F)); n = 2; }
+    else if (cp < 0x10000) { b[0] = (unsigned char)(0xE0 | (cp >> 12)); b[1] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F));
+                             b[2] = (unsigned char)(0x80 | (cp & 0x3F)); n = 3; }
+    else { b[0] = (unsigned char)(0xF0 | (cp >> 18)); b[1] = (unsigned char)(0x80 | ((cp >> 12) & 0x3F));
+           b[2] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F)); b[3] = (unsigned char)(0x80 | (cp & 0x3F)); n = 4; }
+    return (M_Text_E){ .has = true, .v = k_copy(b, n) };
 }
 """
 

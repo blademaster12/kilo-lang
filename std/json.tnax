@@ -1,0 +1,609 @@
+// std/json.tnax: JSON (RFC 8259) para Tenaxo, escrito en Tenaxo.
+// Uso: copia este archivo a tu proyecto (p. ej. lib/json.tnax) e impórtalo con `import "lib/json.tnax"`.
+//   match json.parse(texto) {
+//       Ok(j) => { print(json.as_int(json.field(j, "id"))) }
+//       Err(e) => { print(e) }
+//   }
+// Decisiones:
+// - Los números se guardan EXACTOS, como texto (JNum("0.1")): ni se redondean ni se pierden dígitos. as_int y as_dec los
+//   convierten solo si caben sin perder nada (as_dec: hasta 12 decimales y sin exponente); si no, None.
+// - Cualquier error de sintaxis es un Err con el byte donde ocurre. Una clave repetida en un objeto es un Err (no se elige una).
+// - Un valor que falta es None, nunca un valor por defecto.
+// - Los objetos conservan el orden de las claves; stringify escribe JSON compacto en ese orden.
+// - Anidamiento máximo: 512 niveles (más es un Err, no un desbordamiento de pila).
+
+pub enum Json {
+    JNull
+    JBool(Bool)
+    JNum(Text)
+    JStr(Text)
+    JArr(List[Json])
+    JObj(Map[Text, Json])
+}
+
+struct Got {
+    v: Json
+    i: Int
+}
+
+struct Str {
+    t: Text
+    i: Int
+}
+
+pure fn at(s: Text, i: Int) -> Int {
+    match byte_at(s, i) {
+        Some(b) => {
+            return b
+        }
+        None => {
+            return -1
+        }
+    }
+}
+
+pure fn fail(msg: Text, i: Int) -> Text {
+    return "JSON: \(msg) (byte \(i))"
+}
+
+pure fn skip_ws(s: Text, i0: Int) -> Int {
+    var i = i0
+    while at(s, i) == 32 or at(s, i) == 9 or at(s, i) == 10 or at(s, i) == 13 {
+        i = i + 1
+    }
+    return i
+}
+
+pure fn is_digit(c: Int) -> Bool {
+    return c >= 48 and c <= 57
+}
+
+pure fn starts_at(s: Text, i: Int, w: Text) -> Bool {
+    for k in 0..len(w) {
+        if at(s, i + k) != at(w, k) {
+            return false
+        }
+    }
+    return true
+}
+
+pure fn ch(cp: Int) -> Text {
+    match from_code(cp) {
+        Some(t) => {
+            return t
+        }
+        None => {
+            return ""
+        }
+    }
+}
+
+pure fn hex_val(c: Int) -> Int {
+    if is_digit(c) {
+        return c - 48
+    }
+    if c >= 97 and c <= 102 {
+        return c - 87
+    }
+    if c >= 65 and c <= 70 {
+        return c - 55
+    }
+    return -1
+}
+
+// los 4 dígitos hexadecimales de \uXXXX que empiezan en i; -1 si alguno no lo es
+pure fn hex4(s: Text, i: Int) -> Int {
+    var v = 0
+    for k in 0..4 {
+        let d = hex_val(at(s, i + k))
+        if d < 0 {
+            return -1
+        }
+        v = v * 16 + d
+    }
+    return v
+}
+
+// el texto de una cadena; i0 es el byte siguiente a la comilla de apertura
+pure fn string(s: Text, i0: Int) -> Result[Str] {
+    var parts: List[Text] = []
+    var i = i0
+    var start = i0
+    while true {
+        let c = at(s, i)
+        if c == -1 {
+            return Err(fail("cadena sin cerrar", i))
+        }
+        if c == 34 {
+            parts = push(parts, s[start..i])
+            return Ok(Str { t: join(parts, ""), i: i + 1 })
+        }
+        if c < 32 {
+            return Err(fail("carácter de control sin escapar en una cadena", i))
+        }
+        if c == 92 {
+            parts = push(parts, s[start..i])
+            let e = at(s, i + 1)
+            if e == 34 {
+                parts = push(parts, "\"")
+            } else if e == 92 {
+                parts = push(parts, "\\")
+            } else if e == 47 {
+                parts = push(parts, "/")
+            } else if e == 98 {
+                parts = push(parts, ch(8))
+            } else if e == 102 {
+                parts = push(parts, ch(12))
+            } else if e == 110 {
+                parts = push(parts, "\n")
+            } else if e == 114 {
+                parts = push(parts, "\r")
+            } else if e == 116 {
+                parts = push(parts, "\t")
+            } else if e == 117 {
+                var cp = hex4(s, i + 2)
+                if cp < 0 {
+                    return Err(fail("\\u necesita 4 dígitos hexadecimales", i))
+                }
+                if cp >= 56320 and cp <= 57343 {
+                    return Err(fail("sustituto bajo \\u sin el alto delante", i))
+                }
+                if cp >= 55296 and cp <= 56319 {
+                    if not (at(s, i + 6) == 92 and at(s, i + 7) == 117) {
+                        return Err(fail("sustituto alto \\u sin el bajo detrás", i))
+                    }
+                    let lo = hex4(s, i + 8)
+                    if lo < 56320 or lo > 57343 {
+                        return Err(fail("sustituto alto \\u sin el bajo detrás", i))
+                    }
+                    cp = 65536 + (cp - 55296) * 1024 + (lo - 56320)
+                    i = i + 6
+                }
+                parts = push(parts, ch(cp))
+                i = i + 4
+            } else {
+                return Err(fail("escape no válido", i))
+            }
+            i = i + 2
+            start = i
+        } else {
+            i = i + 1
+        }
+    }
+    return Err(fail("cadena sin cerrar", i))
+}
+
+pure fn number(s: Text, i0: Int) -> Result[Got] {
+    var i = i0
+    if at(s, i) == 45 {
+        i = i + 1
+    }
+    if at(s, i) == 48 {
+        i = i + 1
+    } else if is_digit(at(s, i)) {
+        while is_digit(at(s, i)) {
+            i = i + 1
+        }
+    } else {
+        return Err(fail("número no válido", i0))
+    }
+    if at(s, i) == 46 {
+        i = i + 1
+        if not is_digit(at(s, i)) {
+            return Err(fail("número no válido: faltan decimales", i0))
+        }
+        while is_digit(at(s, i)) {
+            i = i + 1
+        }
+    }
+    if at(s, i) == 101 or at(s, i) == 69 {
+        i = i + 1
+        if at(s, i) == 43 or at(s, i) == 45 {
+            i = i + 1
+        }
+        if not is_digit(at(s, i)) {
+            return Err(fail("número no válido: exponente vacío", i0))
+        }
+        while is_digit(at(s, i)) {
+            i = i + 1
+        }
+    }
+    return Ok(Got { v: JNum(s[i0..i]), i: i })
+}
+
+pure fn word(s: Text, i: Int, w: Text, v: Json) -> Result[Got] {
+    if starts_at(s, i, w) {
+        return Ok(Got { v: v, i: i + len(w) })
+    }
+    return Err(fail("valor no válido", i))
+}
+
+pure fn array(s: Text, i0: Int, depth: Int) -> Result[Got] {
+    var xs: List[Json] = []
+    var i = skip_ws(s, i0)
+    if at(s, i) == 93 {
+        return Ok(Got { v: JArr(xs), i: i + 1 })
+    }
+    while true {
+        let g = value(s, i, depth)?
+        xs = push(xs, g.v)
+        i = skip_ws(s, g.i)
+        let c = at(s, i)
+        if c == 93 {
+            return Ok(Got { v: JArr(xs), i: i + 1 })
+        }
+        if c != 44 {
+            return Err(fail("se esperaba ',' o ']'", i))
+        }
+        i = skip_ws(s, i + 1)
+    }
+    return Err(fail("lista sin cerrar", i))
+}
+
+pure fn object(s: Text, i0: Int, depth: Int) -> Result[Got] {
+    var m: Map[Text, Json] = {}
+    var i = skip_ws(s, i0)
+    if at(s, i) == 125 {
+        return Ok(Got { v: JObj(m), i: i + 1 })
+    }
+    while true {
+        if at(s, i) != 34 {
+            return Err(fail("se esperaba una clave entre comillas", i))
+        }
+        let k = string(s, i + 1)?
+        i = skip_ws(s, k.i)
+        if at(s, i) != 58 {
+            return Err(fail("se esperaba ':'", i))
+        }
+        let g = value(s, skip_ws(s, i + 1), depth)?
+        if has(m, k.t) {
+            return Err(fail("clave repetida", k.i))
+        }
+        m = put(m, k.t, g.v)
+        i = skip_ws(s, g.i)
+        let c = at(s, i)
+        if c == 125 {
+            return Ok(Got { v: JObj(m), i: i + 1 })
+        }
+        if c != 44 {
+            return Err(fail("se esperaba ',' o '}'", i))
+        }
+        i = skip_ws(s, i + 1)
+    }
+    return Err(fail("objeto sin cerrar", i))
+}
+
+pure fn value(s: Text, i: Int, depth: Int) -> Result[Got] {
+    if depth >= 512 {
+        return Err(fail("anidamiento demasiado profundo (máx. 512)", i))
+    }
+    let c = at(s, i)
+    if c == 123 {
+        return object(s, i + 1, depth + 1)
+    }
+    if c == 91 {
+        return array(s, i + 1, depth + 1)
+    }
+    if c == 34 {
+        let st = string(s, i + 1)?
+        return Ok(Got { v: JStr(st.t), i: st.i })
+    }
+    if c == 116 {
+        return word(s, i, "true", JBool(true))
+    }
+    if c == 102 {
+        return word(s, i, "false", JBool(false))
+    }
+    if c == 110 {
+        return word(s, i, "null", JNull)
+    }
+    if c == 45 or is_digit(c) {
+        return number(s, i)
+    }
+    if c == -1 {
+        return Err(fail("fin inesperado", i))
+    }
+    return Err(fail("carácter inesperado", i))
+}
+
+// Lee un documento JSON completo (espacios alrededor permitidos; cualquier otra cosa detrás es un Err).
+pub pure fn parse(s: Text) -> Result[Json] {
+    let g = value(s, skip_ws(s, 0), 0)?
+    let j = skip_ws(s, g.i)
+    if j != len(s) {
+        return Err(fail("sobra texto tras el valor", j))
+    }
+    return Ok(g.v)
+}
+
+pure fn hex2(c: Int) -> Text {
+    let h = "0123456789abcdef"
+    return "\\u00" + h[c / 16..c / 16 + 1] + h[c % 16..c % 16 + 1]
+}
+
+// una cadena JSON entre comillas: escapa ", \ y los caracteres de control
+pub pure fn quote(t: Text) -> Text {
+    var parts: List[Text] = ["\""]
+    var start = 0
+    for i in 0..len(t) {
+        let c = at(t, i)
+        if c == 34 or c == 92 or c < 32 {
+            parts = push(parts, t[start..i])
+            if c == 34 {
+                parts = push(parts, "\\\"")
+            } else if c == 92 {
+                parts = push(parts, "\\\\")
+            } else if c == 10 {
+                parts = push(parts, "\\n")
+            } else if c == 13 {
+                parts = push(parts, "\\r")
+            } else if c == 9 {
+                parts = push(parts, "\\t")
+            } else if c == 8 {
+                parts = push(parts, "\\b")
+            } else if c == 12 {
+                parts = push(parts, "\\f")
+            } else {
+                parts = push(parts, hex2(c))
+            }
+            start = i + 1
+        }
+    }
+    parts = push(parts, t[start..len(t)])
+    parts = push(parts, "\"")
+    return join(parts, "")
+}
+
+// JSON compacto (sin espacios); los objetos, en el orden de sus claves
+pub pure fn stringify(j: Json) -> Text {
+    match j {
+        JNull => {
+            return "null"
+        }
+        JBool(b) => {
+            if b {
+                return "true"
+            }
+            return "false"
+        }
+        JNum(t) => {
+            return t
+        }
+        JStr(t) => {
+            return quote(t)
+        }
+        JArr(xs) => {
+            return "[" + join(map(xs, pure fn(x: Json) -> Text { return stringify(x) }), ",") + "]"
+        }
+        JObj(m) => {
+            let ks = keys(m)
+            let vs = values(m)
+            var parts: List[Text] = []
+            for i in 0..len(ks) {
+                parts = push(parts, quote(ks[i]) + ":" + stringify(vs[i]))
+            }
+            return "{" + join(parts, ",") + "}"
+        }
+    }
+}
+
+// ---- lectura: None si el valor no es de ese tipo (nunca un valor por defecto)
+
+pub pure fn field(j: Json, k: Text) -> Maybe[Json] {
+    match j {
+        JObj(m) => {
+            return get(m, k)
+        }
+        JNull => {
+            return None
+        }
+        JBool(_) => {
+            return None
+        }
+        JNum(_) => {
+            return None
+        }
+        JStr(_) => {
+            return None
+        }
+        JArr(_) => {
+            return None
+        }
+    }
+}
+
+pub pure fn index(j: Json, i: Int) -> Maybe[Json] {
+    match j {
+        JArr(xs) => {
+            return get(xs, i)
+        }
+        JNull => {
+            return None
+        }
+        JBool(_) => {
+            return None
+        }
+        JNum(_) => {
+            return None
+        }
+        JStr(_) => {
+            return None
+        }
+        JObj(_) => {
+            return None
+        }
+    }
+}
+
+pub pure fn as_text(j: Json) -> Maybe[Text] {
+    match j {
+        JStr(t) => {
+            return Some(t)
+        }
+        JNull => {
+            return None
+        }
+        JBool(_) => {
+            return None
+        }
+        JNum(_) => {
+            return None
+        }
+        JArr(_) => {
+            return None
+        }
+        JObj(_) => {
+            return None
+        }
+    }
+}
+
+pub pure fn as_bool(j: Json) -> Maybe[Bool] {
+    match j {
+        JBool(b) => {
+            return Some(b)
+        }
+        JNull => {
+            return None
+        }
+        JStr(_) => {
+            return None
+        }
+        JNum(_) => {
+            return None
+        }
+        JArr(_) => {
+            return None
+        }
+        JObj(_) => {
+            return None
+        }
+    }
+}
+
+// el número como Int, si lo es exactamente (sin decimales ni exponente y dentro del rango de Int)
+pub pure fn as_int(j: Json) -> Maybe[Int] {
+    match j {
+        JNum(t) => {
+            return parse_int(t)
+        }
+        JNull => {
+            return None
+        }
+        JBool(_) => {
+            return None
+        }
+        JStr(_) => {
+            return None
+        }
+        JArr(_) => {
+            return None
+        }
+        JObj(_) => {
+            return None
+        }
+    }
+}
+
+// el número como Dec, si cabe exactamente (hasta 12 decimales, sin exponente)
+pub pure fn as_dec(j: Json) -> Maybe[Dec] {
+    match j {
+        JNum(t) => {
+            return parse_dec(t)
+        }
+        JNull => {
+            return None
+        }
+        JBool(_) => {
+            return None
+        }
+        JStr(_) => {
+            return None
+        }
+        JArr(_) => {
+            return None
+        }
+        JObj(_) => {
+            return None
+        }
+    }
+}
+
+pub pure fn as_list(j: Json) -> Maybe[List[Json]] {
+    match j {
+        JArr(xs) => {
+            return Some(xs)
+        }
+        JNull => {
+            return None
+        }
+        JBool(_) => {
+            return None
+        }
+        JNum(_) => {
+            return None
+        }
+        JStr(_) => {
+            return None
+        }
+        JObj(_) => {
+            return None
+        }
+    }
+}
+
+pub pure fn as_map(j: Json) -> Maybe[Map[Text, Json]] {
+    match j {
+        JObj(m) => {
+            return Some(m)
+        }
+        JNull => {
+            return None
+        }
+        JBool(_) => {
+            return None
+        }
+        JNum(_) => {
+            return None
+        }
+        JStr(_) => {
+            return None
+        }
+        JArr(_) => {
+            return None
+        }
+    }
+}
+
+pub pure fn is_null(j: Json) -> Bool {
+    match j {
+        JNull => {
+            return true
+        }
+        JBool(_) => {
+            return false
+        }
+        JNum(_) => {
+            return false
+        }
+        JStr(_) => {
+            return false
+        }
+        JArr(_) => {
+            return false
+        }
+        JObj(_) => {
+            return false
+        }
+    }
+}
+
+// ---- construcción
+
+pub pure fn from_int(n: Int) -> Json {
+    return JNum(text(n))
+}
+
+pub pure fn from_dec(d: Dec) -> Json {
+    return JNum(text(d))
+}
